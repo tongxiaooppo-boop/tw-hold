@@ -124,3 +124,11 @@ def test_現金減資_事件表讀不到_不擋(monkeypatch):
     from screener.pricing import cash_reduction_blocked
     monkeypatch.setattr(ca, "EVENTS_OK", False)
     assert cash_reduction_blocked(_q("1001", ["2026-06-30"]), asof=ASOF) == set()
+
+
+def test_循環高峰_不給估值上緣與空間():
+    """2026-11-29 體檢：高峰 EPS × 歷史 P70 的上緣沒意義（3006 +835%），清空；便宜門檻照算。"""
+    val = _val_row(close=100.0, normalized_eps=5.0, ttm_eps=10.0)
+    out = add_value_verdict(val, _per_hist("1001", 15.0), _price_hist("1001", 90.0), asof=ASOF).iloc[0]
+    assert pd.isna(out["valuation_ceiling"]) and pd.isna(out["upside_pct"])
+    assert out["cheap_threshold"] == 5.0 * 15.0

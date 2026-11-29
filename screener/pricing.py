@@ -180,6 +180,9 @@ def add_value_verdict(val: pd.DataFrame, per_hist: pd.DataFrame | None,
     d["valuation_ceiling"] = d["ttm_eps"] * d["pe_p70"]
     d["upside_pct"] = d["valuation_ceiling"] / d["close"] - 1.0
     d["cyclical_peak_flag"] = (d["ttm_eps"] / d["normalized_eps"]) > CYCLICAL_PEAK_RATIO
+    # 循環高峰：估值上緣＝高峰 TTM EPS × 歷史 P70（常落在低盈餘期的高 PE）→ 數字沒意義、會誤導
+    # （2026-11-29 體檢：3006 上緣 1726＝現價 9.4 倍、空間 +835%）。不進 verdict，清空讓畫面顯示「—」。
+    d.loc[d["cyclical_peak_flag"].fillna(False).astype(bool), ["valuation_ceiling", "upside_pct"]] = np.nan
     blocked = tk.isin(share_blocked or set())
     d.loc[blocked, ["cheap_threshold", "valuation_ceiling", "upside_pct"]] = np.nan
 
