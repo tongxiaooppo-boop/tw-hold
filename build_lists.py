@@ -28,6 +28,9 @@ from build_factors import DERIVED, _read_bundle_ohlc, screen_all
 from screener.swing_paper import build as build_swing_paper
 from screener.swing_stops import update_stops
 
+#: 舊長波段出場觀察表＋模擬單開關（2026-11-29 停算，見 main 內註解）
+OLD_SWING_STOPS_ON = False
+
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 except Exception:
@@ -495,8 +498,13 @@ def main() -> int:
                     "removed": sorted(pool_prev - pool_cur)},
     })
 
-    ohlc = _read_bundle_ohlc()
-    if ohlc is not None:
+    # 舊長波段出場觀察表＋模擬單（swing_stops／swing_paper）2026-11-29 停算：長波段分頁已換 v2
+    # （screener/swing_v2，隔日開盤成交），這兩份沒有畫面在讀；且停損遇跳空用停損價成交（體檢 #2，
+    # 79 筆有 17 筆偏樂觀）不再修。程式與舊 json 保留（停在 2026-11-27），要恢復改 True。
+    ohlc = _read_bundle_ohlc() if OLD_SWING_STOPS_ON else None
+    if not OLD_SWING_STOPS_ON:
+        print("  · 舊長波段出場觀察／模擬單已停算（OLD_SWING_STOPS_ON=False）")
+    elif ohlc is not None:
         prev_stops: dict = {}
         stops_p = DERIVED / "swing_stops.json"
         if stops_p.exists():
