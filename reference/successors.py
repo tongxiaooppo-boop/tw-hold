@@ -7,7 +7,10 @@
 使用者原則（11/19）：EPS 不分類型都要有值。
 
 規則
-- 只接「新代號第一筆資料之前」的前身列（key < new[key].min()）；新代號內部缺季／缺月**不補**，
+- per_share 非空（季財報）：截止點＝new 中 per_share 任一欄為有限值的最早 key；new 在截止點之前的列
+  （資產負債表／現金流量表帶來的空殼比較期）丟掉；new 的 per_share 全是 NaN → 視同 new 空（前身全部接上，new 列全丟）。
+  per_share 空（月營收、收盤、per）→ 截止點＝new[key].min()，規則不變。
+- 只接「截止點之前」的前身列（key < 截止點）；新代號內部缺季／缺月**不補**，
   新代號自己的重複 key 原樣保留（去重是下游既有邏輯的事）。新代號一筆都沒有 → 前身全部列都接上。
 - 前身原代號的列**保留不刪**（前身自己的歷史查詢、回測照舊）。
 - 每股欄位（PER_SHARE_COLS 指定的欄）除以 ratio（＝1 股前身換幾股新公司）；金額欄（營收、淨利、權益）不動。
@@ -76,6 +79,10 @@ def splice(new: pd.DataFrame, old: pd.DataFrame, key: str, per_share: tuple[str,
     比較時一律 pd.to_datetime 轉，輸出保留原值）。new、old 欄位不同 → 取聯集，缺的填 NaN。"""
     if old is None or len(old) == 0:
         return new.reset_index(drop=True)
+    cols = [c for c in per_share if c in new.columns]
+    if len(new) and cols:
+        valid = new[cols].apply(pd.to_numeric, errors="coerce").notna().any(axis=1)
+        new = new[valid]                     # 丟掉每股欄全空的空殼列（含截止點之前的列）
     if len(new):
         pick = old[_dt(old[key]) < _dt(new[key]).min()].copy()
     else:

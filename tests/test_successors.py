@@ -1,6 +1,8 @@
 """reference/successors.py 測試（框架 Opus 2026-11-29；Sonnet 填本體，不得改名或刪除）。
 
 預期值：
+- test_splice_drops_shell_rows：new 有 2025Q3、2025Q4（eps NaN、只有權益）與 2026Q3（eps 0.03），old 有 2024Q1..2026Q2
+  → 2024Q1..2026Q3，2025Q3/Q4 是前身的值，新代號空殼列不在。
 - test_splice_prepends_old_before_first_new：old 2025Q1..2026Q2、new 2026Q2..2026Q3
   → 2025Q1..2026Q3 共 7 季；2026Q2 用 new 的值；ticker 全部是新代號。
 - test_splice_no_gap_fill：new 有 2026Q1、2026Q3（缺 2026Q2），old 有 2026Q2 → 2026Q2 不補（只接 new 第一筆之前）。
@@ -42,6 +44,18 @@ def test_splice_prepends_old_before_first_new():
     assert (out["ticker"] == "3718").all()
     assert out.loc[out["period_end"] == "2026-06-30", "eps"].iloc[0] == 50.0
     assert list(out.index) == list(range(7))
+
+
+def test_splice_drops_shell_rows():
+    old = _q("5371", pd.period_range("2024Q1", "2026Q2", freq="Q").end_time.normalize())
+    new = pd.DataFrame({"ticker": "3718", "period_end": pd.to_datetime(["2025-09-30", "2025-12-31", "2026-09-30"]),
+                        "eps": [float("nan"), float("nan"), 0.03], "equity_parent": 5.0})
+    out = sc.splice(new, old, "period_end", ("eps",), 1.0, "3718")
+    assert list(out["period_end"]) == list(pd.period_range("2024Q1", "2026Q2", freq="Q").end_time.normalize())         + [pd.Timestamp("2026-09-30")]
+    assert len(out) == 11 and (out["ticker"] == "3718").all()
+    q34 = out[out["period_end"].isin(pd.to_datetime(["2025-09-30", "2025-12-31"]))]
+    assert q34["eps"].notna().all() and q34["revenue"].notna().all()
+    assert out["eps"].iloc[-1] == 0.03
 
 
 def test_splice_no_gap_fill():
