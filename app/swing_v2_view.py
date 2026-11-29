@@ -117,66 +117,235 @@ BACKTEST = (
 )
 
 
+def _num(x) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and x == x
+
+
 def fmt_pct(x: float | None) -> str:
     """0.1234 → "+12.3%"；-0.04 → "-4.0%"；0 → "+0.0%"；None／NaN → "—"。"""
-    raise NotImplementedError
+    if not _num(x):
+        return "—"
+    return f"{x * 100:+.1f}%"
+
+
+def _px(x) -> str:
+    return f"{x:.2f}" if _num(x) else "—"
+
+
+def _amt(x, sign: bool = False) -> str:
+    if not _num(x):
+        return "—"
+    return f"{round(x):+,}" if sign else f"{round(x):,}"
+
+
+def _txt(x) -> str:
+    return "—" if x is None or x == "" else str(x)
+
+
+def _reason(code) -> str:
+    return "—" if code is None else REASON_TEXT.get(code, str(code))
 
 
 def filter_banner(meta: dict) -> dict | None:
     """meta＝payload["_meta"]。沒有 filter 或 close／ma 缺 → None。
-    回傳 {"bear": bool, "close": float, "ma": float, "gap": close/ma−1, "text": str}。
-    text（gap 用 fmt_pct）：
-      bear  → f"濾網中：0050 收盤 {close:.2f}，低於 60 日線 {ma:.2f}（{gap}）。明天不買新股，持股照規則出場。"
-      不 bear → f"濾網通過：0050 收盤 {close:.2f}，不低於 60 日線 {ma:.2f}（{gap}）。明天照訊號買。"
-    bear 以 meta["filter"]["bear"] 為準（build 端是嚴格 close < ma）；bear 缺 → 用 close < ma 自己算。
-    60 用 meta["filter"]["ma"] 的值（不寫死）。價格是還原價，不另註明。"""
-    raise NotImplementedError
+    回傳 {"bear": bool, "close": float, "ma": float, "gap": close/ma−1, "text": str}。"""
+    f = (meta or {}).get("filter") or {}
+    close, ma = f.get("close_0050"), f.get("ma_0050")
+    if not _num(close) or not _num(ma) or ma == 0:
+        return None
+    bear = f.get("bear")
+    if not isinstance(bear, bool):
+        bear = close < ma
+    gap = close / ma - 1
+    n = int(f["ma"]) if _num(f.get("ma")) else 60
+    if bear:
+        text = f"濾網中：0050 收盤 {close:.2f}，低於 {n} 日線 {ma:.2f}（{fmt_pct(gap)}）。明天不買新股，持股照規則出場。"
+    else:
+        text = f"濾網通過：0050 收盤 {close:.2f}，不低於 {n} 日線 {ma:.2f}（{fmt_pct(gap)}）。明天照訊號買。"
+    return {"bear": bear, "close": close, "ma": ma, "gap": gap, "text": text}
 
 
 def stale_note(meta: dict, today: str) -> str | None:
-    """today＝台北日期 'YYYY-MM-DD'。lag＝(today − asof) 日曆天。lag ≥ 4 →
-    f"⚠️ 資料停在 {asof}，距今 {lag} 天——今天的重算可能沒跑成功，別把這份當最新的看。"；否則 None。asof 缺 → None。"""
-    raise NotImplementedError
+    """today＝台北日期 'YYYY-MM-DD'。lag ≥ 4 日曆天 → 警語；否則 None。asof 缺 → None。"""
+    from datetime import date
+    asof = (meta or {}).get("asof")
+    try:
+        lag = (date.fromisoformat(str(today)[:10]) - date.fromisoformat(str(asof)[:10])).days
+    except (TypeError, ValueError):
+        return None
+    if lag >= 4:
+        return f"⚠️ 資料停在 {asof}，距今 {lag} 天——今天的重算可能沒跑成功，別把這份當最新的看。"
+    return None
+
+
+def _diff(ret, r50) -> str:
+    return f"{(ret - r50) * 100:+.1f} 點" if _num(ret) and _num(r50) else "—"
 
 
 def year_rows(s: dict) -> list[dict]:
-    """s＝strategies 的一條。欄：期間、策略、0050、差、最大回撤、筆數。
-    今年列：期間＝f"{year} 到 {asof 的 MM/DD}"（asof 由呼叫端放進 s["_asof"]；沒有就只寫 f"{year}"）；
-    去年列（prev_year 非 null）：期間＝f"{year}（全年）"。
-    差＝f"{(ret−ret_0050)*100:+.1f} 點"，任一缺 → "—"。筆數＝n_trades（int）。"""
-    raise NotImplementedError
+    """欄：期間、策略、0050、差、最大回撤、筆數。"""
+    rows = []
+    ytd = s.get("ytd") or {}
+    asof = s.get("_asof")
+    ys = _txt(ytd.get("year"))
+    if asof and len(str(asof)) >= 10:
+        per = f"{ys} 到 {str(asof)[5:7]}/{str(asof)[8:10]}"
+    else:
+        per = ys
+    prev = s.get("prev_year")
+    items = [(per, ytd)]
+    if prev:
+        items.append((f"{_txt(prev.get('year'))}（全年）", prev))
+    for per, d in items:
+        n = d.get("n_trades")
+        rows.append({"期間": per, "策略": fmt_pct(d.get("ret")), "0050": fmt_pct(d.get("ret_0050")),
+                     "差": _diff(d.get("ret"), d.get("ret_0050")), "最大回撤": fmt_pct(d.get("mdd")),
+                     "筆數": n if isinstance(n, int) else "—"})
+    return rows
 
 
 def next_open_rows(s: dict) -> tuple[list[dict], list[dict]]:
-    """(買, 賣)。買欄：代號、名稱、訊號日、金額（千分位字串）。賣欄：代號、名稱、理由（REASON_TEXT，查不到用原碼）。"""
-    raise NotImplementedError
+    """(買, 賣)。"""
+    no = s.get("next_open") or {}
+    buy = [{"代號": _txt(b.get("ticker")), "名稱": _txt(b.get("name")), "訊號日": _txt(b.get("signal_date")),
+            "金額": _amt(b.get("amount"))} for b in (no.get("buy") or [])]
+    sell = [{"代號": _txt(b.get("ticker")), "名稱": _txt(b.get("name")), "理由": _reason(b.get("reason"))}
+            for b in (no.get("sell") or [])]
+    return buy, sell
 
 
 def would_buy(s: dict, meta: dict) -> list[dict]:
-    """濾網中（meta.filter.bear 為 True）才有內容，否則 []。
-    空位＝N − len(holdings) + len(next_open.sell)（N＝meta["N"]，缺用 5）；空位 ≤ 0 → []。
-    從 signals 依序取 ticker 不在 holdings 的，取到空位數為止。欄：代號、名稱。"""
-    raise NotImplementedError
+    """濾網中才有內容，否則 []。"""
+    if (((meta or {}).get("filter") or {}).get("bear")) is not True:
+        return []
+    n = (meta or {}).get("N")
+    n = n if isinstance(n, int) and n > 0 else 5
+    hold = s.get("holdings") or []
+    sells = (s.get("next_open") or {}).get("sell") or []
+    slots = n - len(hold) + len(sells)
+    if slots <= 0:
+        return []
+    held = {h.get("ticker") for h in hold}
+    out = []
+    for g in s.get("signals") or []:
+        if g.get("ticker") in held:
+            continue
+        out.append({"代號": _txt(g.get("ticker")), "名稱": _txt(g.get("name"))})
+        if len(out) >= slots:
+            break
+    return out
+
+
+def _sorted_holdings(s: dict) -> list[dict]:
+    return sorted(s.get("holdings") or [], key=lambda h: str(h.get("entry_date") or ""), reverse=True)
 
 
 def holdings_rows(s: dict) -> list[dict]:
-    """欄：代號、名稱、進場日、報酬、出場距離、明天。
-    報酬＝fmt_pct(ret)；出場距離＝watch；明天＝sell_next_open 有值 → f"開盤賣（{REASON_TEXT}）"，否則 "續抱"。
-    依進場日新到舊。（進場價、現價、持有天數、金額不放表——手機會撐寬；放在 holdings_detail。）"""
-    raise NotImplementedError
+    """欄：代號、名稱、進場日、報酬、出場距離、明天。依進場日新到舊。"""
+    rows = []
+    for h in _sorted_holdings(s):
+        sell = h.get("sell_next_open")
+        rows.append({"代號": _txt(h.get("ticker")), "名稱": _txt(h.get("name")), "進場日": _txt(h.get("entry_date")),
+                     "報酬": fmt_pct(h.get("ret")), "出場距離": _txt(h.get("watch")),
+                     "明天": f"開盤賣（{_reason(sell)}）" if sell else "續抱"})
+    return rows
 
 
 def holdings_detail(s: dict) -> list[str]:
-    """每檔一行 caption：f"{ticker} {name}：進場 {entry_px:.2f} → 現在 {close:.2f}，持有 {held_days} 天，投入 {amount:,} 元"。順序同 holdings_rows。"""
-    raise NotImplementedError
+    """每檔一行 caption，順序同 holdings_rows。"""
+    out = []
+    for h in _sorted_holdings(s):
+        days = h.get("held_days")
+        days = str(days) if _num(days) else "—"
+        out.append(f"{_txt(h.get('ticker'))} {_txt(h.get('name'))}：進場 {_px(h.get('entry_px'))} → 現在 {_px(h.get('close'))}，"
+                   f"持有 {days} 天，投入 {_amt(h.get('amount'))} 元")
+    return out
 
 
 def trades_rows(s: dict) -> list[dict]:
-    """欄：代號、名稱、進出場（f"{entry_date[5:]}→{exit_date[5:]}"，MM-DD）、報酬（fmt_pct(ret)）、損益（千分位，帶正負號 "+12,345"／"-2,000"）、理由。順序照 JSON（新到舊）。"""
-    raise NotImplementedError
+    """欄：代號、名稱、進出場、報酬、損益、理由。順序照 JSON。"""
+    rows = []
+    for t in s.get("trades") or []:
+        e, x = t.get("entry_date"), t.get("exit_date")
+        span = f"{str(e)[5:]}→{str(x)[5:]}" if e and x else "—"
+        rows.append({"代號": _txt(t.get("ticker")), "名稱": _txt(t.get("name")), "進出場": span,
+                     "報酬": fmt_pct(t.get("ret")), "損益": _amt(t.get("pnl"), sign=True),
+                     "理由": _reason(t.get("reason"))})
+    return rows
+
+
+def _table(st, rows: list[dict]) -> None:
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+
+
+def _block(st, s: dict, meta: dict, asof, ref: bool) -> None:
+    s = dict(s, _asof=asof)
+    label = s.get("label") or s.get("key") or "—"
+    st.markdown(f"#### {'參考策略' if ref else '主策略'}：{label}")
+    if ref and s.get("key") in REF_NOTE:
+        st.caption(REF_NOTE[s["key"]])
+    _table(st, year_rows(s))
+    bear = ((meta.get("filter") or {}).get("bear")) is True
+    buy, sell = next_open_rows(s)
+    st.markdown("**明天開盤要買**")
+    if buy:
+        _table(st, buy)
+    else:
+        st.caption(EMPTY_BUY_BEAR if bear else EMPTY_BUY)
+    st.markdown("**明天開盤要賣**")
+    if sell:
+        _table(st, sell)
+    else:
+        st.caption("明天沒有要賣的")
+    wb = would_buy(s, meta)
+    if wb:
+        st.markdown(f"**{WOULD_BUY_TITLE}**")
+        _table(st, wb)
+        st.caption(WOULD_BUY_NOTE)
+    st.markdown("**目前持股**")
+    hr = holdings_rows(s)
+    if hr:
+        _table(st, hr)
+        for line in holdings_detail(s):
+            st.caption(line)
+        st.caption(PRICE_NOTE)
+    else:
+        st.caption("目前空手")
+    st.caption(f"持股 {len(s.get('holdings') or [])} 檔 · 淨值 {_amt(s.get('nav_now'))} 元 · 現金 {_amt(s.get('cash'))} 元")
+    tr = trades_rows(s)
+    if ref:
+        st.markdown(f"**今年已結算交易（{len(tr)} 筆）**")
+        if tr:
+            _table(st, tr)
+    else:
+        with st.expander(f"今年已結算交易（{len(tr)} 筆）"):
+            if tr:
+                _table(st, tr)
+            else:
+                st.caption("今年還沒有結算的交易")
 
 
 def render(st, payload: dict | None, today: str) -> None:
-    """畫第 1～5 段（見檔頭）。不呼叫回測說明、推薦回顧、免責（呼叫端放）。
-    today 給 stale_note 用。st 是 streamlit 模組（測試可傳假物件）。"""
-    raise NotImplementedError
+    """畫第 1～5 段（見檔頭）。"""
+    strategies = (payload or {}).get("strategies") or []
+    if not strategies:
+        st.info(NO_DATA)
+        return
+    meta = payload.get("_meta") or {}
+    asof = meta.get("asof")
+    main = [s for s in strategies if s.get("role") == "main"]
+    refs = [s for s in strategies if s.get("role") == "ref"]
+    st.subheader("長波段")
+    note = (main[0].get("scan_note") if main else None) or "—"
+    st.caption(f"資料日 {_txt(asof)} · 重算時間 {_txt(meta.get('built_at'))} · {note}")
+    fb = filter_banner(meta)
+    if fb:
+        (st.warning if fb["bear"] else st.success)(fb["text"])
+    sn = stale_note(meta, today)
+    if sn:
+        st.warning(sn)
+    for s in main[:1]:
+        _block(st, s, meta, asof, False)
+    if refs and st.toggle("看參考策略（不穩，只參考）", key="swing_v2_ref"):
+        for s in refs:
+            _block(st, s, meta, asof, True)

@@ -63,6 +63,17 @@ def long_line(doc: dict, origin: str) -> tuple[str, dict]:
         "revisions": []}
 
 
+#: 與 app/swing_v2_view.REASON_TEXT 同步（測試會比對兩者相同；這裡不 import app）
+_REASON = {
+    "ma20": "連 3 天收盤跌破 20 日線",
+    "stop": "從最高收盤回落 25%",
+    "ma100": "收盤跌破 100 日線",
+    "rank": "動能掉出前 30%",
+    "max_hold": "持有滿 120 天且不再符合進場",
+    "delist": "停牌或下市，以最後價格結算",
+}
+
+
 def long_v2_line(doc: dict, origin: str) -> tuple[str, dict]:
     """swing_v2.json → (asof, line)。取 strategies 裡 role=='main' 的那一條；找不到 → raise ValueError。
     candidates 每列 {"t", "nm", "act", "px", "ret"}，順序：明天買 → 明天賣 → 持有（各自依代號排序）：
@@ -73,7 +84,30 @@ def long_v2_line(doc: dict, origin: str) -> tuple[str, dict]:
       - 其餘 holdings：act="持有"，px=_r(close)，ret=_r(ret, 4)
     status 一律 "ok"；note＝_meta.filter.bear 為 True → "濾網中（0050 低於 60 日線），不買新股"，否則 ""。
     n＝len(candidates)；另存 "nav"＝nav_now（int）、"ytd"＝_r(ytd.ret, 4)。asof＝_meta.asof。revisions=[]。"""
-    raise NotImplementedError
+    m = doc.get("_meta") or {}
+    main = next((s for s in doc.get("strategies") or [] if s.get("role") == "main"), None)
+    if main is None:
+        raise ValueError("swing_v2.json 沒有 role=main 的策略")
+    holds = main.get("holdings") or []
+    buys = sorted(((main.get("next_open") or {}).get("buy") or []), key=lambda b: str(b.get("ticker")))
+    sells = sorted((h for h in holds if h.get("sell_next_open")), key=lambda h: str(h.get("ticker")))
+    keeps = sorted((h for h in holds if not h.get("sell_next_open")), key=lambda h: str(h.get("ticker")))
+    cands = [{"t": b["ticker"], "nm": b.get("name"), "act": "明天開盤買", "px": None, "ret": None} for b in buys]
+    for h in sells:
+        cands.append({"t": h["ticker"], "nm": h.get("name"),
+                      "act": f"明天開盤賣（{_REASON.get(h['sell_next_open'], h['sell_next_open'])}）",
+                      "px": _r(h.get("close")), "ret": _r(h.get("ret"), 4)})
+    for h in keeps:
+        cands.append({"t": h["ticker"], "nm": h.get("name"), "act": "持有",
+                      "px": _r(h.get("close")), "ret": _r(h.get("ret"), 4)})
+    bear = (m.get("filter") or {}).get("bear") is True
+    nav = main.get("nav_now")
+    return m["asof"], {
+        "origin": origin, "status": "ok", "note": "濾網中（0050 低於 60 日線），不買新股" if bear else "",
+        "n": len(cands), "candidates": cands,
+        "nav": int(nav) if isinstance(nav, (int, float)) else None,
+        "ytd": _r((main.get("ytd") or {}).get("ret"), 4),
+        "revisions": []}
 
 
 def swing_line(asof: str, cands: list[dict], origin: str, warnings: list[str] | None = None) -> tuple[str, dict]:
