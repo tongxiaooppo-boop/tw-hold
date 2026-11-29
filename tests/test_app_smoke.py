@@ -31,7 +31,7 @@ def test_三清單分頁都有標題():
     # 改成 session_state 導覽後只渲染選中分頁——逐頁切過去確認標題都在。
     # 預設分頁是「總經導航」（NAV[0]），三清單要切過去才看得到。
     at = _run()
-    for label, want in [("價值", "價值清單"), ("定存", "定存清單"), ("長波段", "長波段候選池")]:
+    for label, want in [("價值", "價值清單"), ("定存", "定存清單"), ("長波段", "長波段")]:
         at.radio(key="_nav").set_value(label).run()
         assert want in " ".join(h.value for h in at.header)
 

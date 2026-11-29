@@ -55,6 +55,7 @@ class FakeSt:
     def caption(self, *a, **kw): self._rec("caption", *a)
     def markdown(self, *a, **kw): self._rec("markdown", *a)
     def subheader(self, *a, **kw): self._rec("subheader", *a)
+    def header(self, *a, **kw): self._rec("header", *a)
 
     def dataframe(self, df, **kw):
         assert isinstance(df, pd.DataFrame)

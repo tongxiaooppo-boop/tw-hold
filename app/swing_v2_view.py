@@ -335,7 +335,7 @@ def render(st, payload: dict | None, today: str) -> None:
     asof = meta.get("asof")
     main = [s for s in strategies if s.get("role") == "main"]
     refs = [s for s in strategies if s.get("role") == "ref"]
-    st.subheader("長波段")
+    st.header("長波段")
     note = (main[0].get("scan_note") if main else None) or "—"
     st.caption(f"資料日 {_txt(asof)} · 重算時間 {_txt(meta.get('built_at'))} · {note}")
     fb = filter_banner(meta)
