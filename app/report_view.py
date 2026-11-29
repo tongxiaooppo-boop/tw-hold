@@ -20,7 +20,7 @@ REPORTS: list[tuple[str, str, str]] = [
     ("市值型 ETF 加碼②：每年年初一筆錢的帳戶回測", "etf_addon_2_account.md",
      "0050，三個策略＋年初全買，兩組比例 × 全期／2010／2013／2017 起；另計 -20%＋國安基金；含每一筆買進。2026-11-29 統一口徑"),
     ("市值型 ETF 加碼③：比例、時機、0050 不漲的話", "etf_addon_3_weights.md",
-     "0050，兩組比例與其他比例對照；每級觸發幾年；隨機日期測試；把長期漲勢拿掉重跑。2026-11-29 統一口徑"),
+     "0050，依行情怎麼選（模擬＋真實歷史分段）；兩組比例與其他比例對照；每級觸發幾年；隨機日期測試；把長期漲勢拿掉重跑。2026-11-29"),
     ("個股波段回測（20 多條規則對 0050）", "swing_stock_v6.md",
      "v6。細寫 S5、三條件 S2／S3、L1＋MA60：淨值圖、逐年、拿掉最好一年、敏感度、2025 起重新 100 萬；其他規則只列結果。2026-11-28"),
 ]
@@ -28,9 +28,9 @@ REPORTS: list[tuple[str, str, str]] = [
 #: 頁首「目前建議」：(狀態燈號 sev, 燈號文字, 一句話, [(數字, 說明)])；None＝不顯示
 VERDICT: tuple[str, str, str, list[tuple[str, str]]] | None = (
     "good", "結論",
-    "相信 0050 長期會漲，年初全買就是最好的。分批加碼是買保險（保 0050 不漲、2008 那種長熊市），要買就用 0/20/30/50。",
-    [("+16.2%", "年初全買年化（2006 起，四個起點都最高）"), ("少 0.3～2.6 個百分點", "三個策略年化代價"),
-     ("+5.0% vs +5.8～6.7%", "0050 不漲時：全買 vs 分批")],
+    "多頭→年初全買；盤整→S1 你的做法；空頭→S2 月線乖離（都用 0/20/30/50）。行情事後才知道：相信 0050 長期會漲就年初全買，分批是買保險。",
+    [("+41.6% vs +28.6%", "多頭 2023–26：全買 vs S1"), ("-22.7% vs -7.2%", "盤整 11–15 回撤：全買 vs S1"),
+     ("-21.3% vs +1.5%", "空頭 2022：全買 vs S2")],
 )
 
 #: 每份研究報告的重點卡（key＝檔名）：(燈號 sev, 燈號文字, 大數字, 大數字說明, 一句結論, [(數字, 說明)])
@@ -123,6 +123,35 @@ def split_report(md: str) -> list[tuple[str, str]]:
     return out
 
 
+#: 產生器在「重點」之後放這個標記；之後每個 `####` 節各收成一個展開區（2026-11-29，使用者嫌數據太多）
+FOLD = "<!-- fold -->"
+_H4_RE = re.compile(r"^#### (.+)$", re.M)
+
+
+def fold_report(md: str) -> tuple[str, list[tuple[str, str]]]:
+    """回傳 (直接顯示的上半段, [(節標題, 節內容)])；沒有標記＝整份直接顯示、沒有收合節。"""
+    if FOLD not in md:
+        return md, []
+    top, rest = md.split(FOLD, 1)
+    heads = list(_H4_RE.finditer(rest))
+    secs = []
+    if heads and rest[:heads[0].start()].strip():
+        secs.append(("其他", rest[:heads[0].start()]))
+    for i, m in enumerate(heads):
+        end = heads[i + 1].start() if i + 1 < len(heads) else len(rest)
+        secs.append((m.group(1).strip(), rest[m.end():end]))
+    return top, secs
+
+
+def _render_md(st, text: str, charts: dict) -> None:
+    for kind, val in split_report(text):
+        if kind == "md":
+            st.markdown(val)
+        elif val in charts:
+            st.plotly_chart(nav_figure(charts[val]), use_container_width=True,
+                            config={"scrollZoom": False, "displayModeBar": False, "doubleClick": False})
+
+
 def nav_figure(spec: dict):
     """淨值折線圖（萬元）。spec＝{title, log, names: {欄: 顯示名}, data: {d: [日期], 欄: [值]}}。"""
     import plotly.graph_objects as go
@@ -165,17 +194,19 @@ def render(st, notes: dict) -> None:
         st.markdown("#### 研究報告")
         for title, fname, desc in REPORTS:
             st.markdown(card_html(title, fname), unsafe_allow_html=True)
-            with st.expander(f"看全文：{title}"):
+            # 外層用開關不用展開區：裡面的細節節要用展開區，Streamlit 展開區不能巢狀
+            stem = fname.split('.')[0]
+            if st.toggle(f"看全文：{title}", key=f"rp_open_{stem}"):
                 st.caption(desc)
-                with st.container(key=f"rp_md_{fname.split('.')[0]}"):
+                with st.container(key=f"rp_md_{stem}"):
                     charts = read_charts(fname)
-                    for kind, val in split_report(read_report(fname)):
-                        if kind == "md":
-                            st.markdown(val)
-                        elif val in charts:
-                            st.plotly_chart(nav_figure(charts[val]), use_container_width=True,
-                                            config={"scrollZoom": False, "displayModeBar": False,
-                                                    "doubleClick": False})
+                    top, secs = fold_report(read_report(fname))
+                    _render_md(st, top, charts)
+                    if secs:
+                        st.caption("下面每一節點開看細節。")
+                    for head, body in secs:
+                        with st.expander(head):
+                            _render_md(st, body, charts)
         bts = app_backtests(notes)
         if bts:
             st.markdown("#### 各分頁的回測報告")

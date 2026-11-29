@@ -426,9 +426,20 @@ def test_回測報告分頁():
     at = _run()
     at.radio(key="_nav").set_value("回測報告").run()
     assert not at.exception
-    titles = [e.label for e in at.expander]
-    assert titles[0].endswith("找策略（每段大跌一份預算）") and "帳戶回測" in titles[1]
-    assert len(titles) == len(report_view.REPORTS) + len(labels)
+    # 2026-11-29：研究報告外層改開關（裡面的細節節要用展開區，展開區不能巢狀）
+    toggles = [t.label for t in at.toggle if t.label.startswith("看全文：")]
+    assert toggles[0].endswith("找策略（每段大跌一份預算）") and "帳戶回測" in toggles[1]
+    assert len(toggles) == len(report_view.REPORTS)
+    assert len(at.expander) == len(labels)   # 關著時只有各分頁回測的展開區
+    # ETF 三份：重點在上、標記後每節收合；打開報告③不炸、細節節變展開區
+    for _, fname, _ in report_view.REPORTS[:3]:
+        top, secs = report_view.fold_report(report_view.read_report(fname))
+        assert "#### 重點" in top and secs and all(h for h, _ in secs), fname
+        assert "依行情怎麼選" in top
+    at.toggle(key="rp_open_etf_addon_3_weights").set_value(True).run()
+    assert not at.exception
+    heads = [e.label for e in at.expander]
+    assert "真實歷史分段" in heads and "完整結論" in heads
     # 2026-11-28 下午：每份研究報告都有重點卡，卡片 HTML 有進頁面
     assert {f for _, f, _ in report_view.REPORTS} <= set(report_view.CARDS)
     html = " ".join(m.value for m in at.markdown)
