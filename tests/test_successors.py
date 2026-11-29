@@ -154,3 +154,16 @@ def test_holdco_pending_none():
     q = _fq(*Q2).assign(ticker="2801")
     assert dt.holdco_pending("2801", q, pd.Timestamp("2026-11-29")) is None
     assert dt.holdco_pending("2881", _fq(*Q2), pd.Timestamp("2026-11-10")) is None
+
+
+def test_splice_keeps_shell_rows_after_cutoff():
+    """Opus 驗收補：截止點之後只有資產負債表的季（eps NaN）照留。"""
+    from reference import successors as sc
+    q = lambda *a: [pd.Timestamp(x) for x in a]
+    new = pd.DataFrame({"ticker": "3718", "period_end": q("2025-09-30", "2026-09-30", "2026-12-31"),
+                        "eps": [float("nan"), 0.03, float("nan")], "equity": [1.0, 2.0, 3.0]})
+    old = pd.DataFrame({"ticker": "5371", "period_end": q("2025-09-30", "2026-06-30"),
+                        "eps": [0.24, -0.2], "equity": [9.0, 9.0]})
+    out = sc.splice(new, old, "period_end", ("eps",), 1.0, "3718")
+    assert [str(x.date()) for x in out["period_end"]] == ["2025-09-30", "2026-06-30", "2026-09-30", "2026-12-31"]
+    assert out["eps"].iloc[0] == 0.24 and out["equity"].iloc[-1] == 3.0

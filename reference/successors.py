@@ -82,7 +82,11 @@ def splice(new: pd.DataFrame, old: pd.DataFrame, key: str, per_share: tuple[str,
     cols = [c for c in per_share if c in new.columns]
     if len(new) and cols:
         valid = new[cols].apply(pd.to_numeric, errors="coerce").notna().any(axis=1)
-        new = new[valid]                     # 丟掉每股欄全空的空殼列（含截止點之前的列）
+        if valid.any():                      # 只丟截止點之前的空殼列；之後缺 EPS 的列照留
+            cut = _dt(new.loc[valid, key]).min()
+            new = new[_dt(new[key]) >= cut]
+        else:
+            new = new.iloc[0:0]
     if len(new):
         pick = old[_dt(old[key]) < _dt(new[key]).min()].copy()
     else:
