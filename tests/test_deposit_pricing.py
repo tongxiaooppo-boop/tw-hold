@@ -96,3 +96,30 @@ def test_raw_缺_填息率不擋_但推薦降觀望():
     out = add_deposit_verdict(dep, None, _flat_adj("1001", 100), None, div, asof=ASOF).iloc[0]
     assert out["passes"]                                    # 填息率門檻略過
     assert "填息率未驗" in out["verdict"]
+
+
+def test_load_dividend_events_逐次除息不合併成一年一次(monkeypatch):
+    """2026-11-29 體檢低級 #8：季配息一年 4 次除息，load_dividends 只留最後一次 ex_date；事件表要 4 筆。"""
+    from reference import loader
+    raw = pd.DataFrame({"ticker": ["9999"] * 5, "year": [2025] * 5,
+                        "CashEarningsDistribution": [1.0, 1.0, 1.0, 0.5, 0.5],
+                        "StockEarningsDistribution": 0.0,
+                        "CashExDividendTradingDate": pd.to_datetime(
+                            ["2025-03-10", "2025-06-10", "2025-09-10", "2025-12-10", "2025-12-10"]),
+                        "pay_date": pd.NaT, "AnnouncementDate": pd.NaT})
+    monkeypatch.setattr(loader, "_read", lambda name: raw.copy())
+    ev = loader.load_dividend_events()
+    assert len(ev) == 4                                   # 12-10 兩列（補充決議）合併
+    assert ev.loc[ev["ex_date"] == pd.Timestamp("2025-12-10"), "cash_dividend"].iloc[0] == 1.0
+    assert len(loader.load_dividends()) == 1               # 年度表仍是一年一列
+
+
+def test_add_deposit_verdict_填息率用逐次事件():
+    raw, ev = _raw("1001", [True, False, False, True])    # 事件 2/4
+    yearly = ev.iloc[[0]].copy()                           # 年度表假裝只剩 1 次（已填息）
+    dep = pd.DataFrame([dict(ticker="1001", close=100.0, passes=True, reject_reason=np.nan,
+                             avg_yield_3y=0.06, avg_yield_5y=0.06, last_cash_dividend=6.0)])
+    a = add_deposit_verdict(dep, raw, _flat_adj("1001", 100), None, yearly, asof=ASOF).iloc[0]
+    b = add_deposit_verdict(dep, raw, _flat_adj("1001", 100), None, yearly, asof=ASOF,
+                            div_events=ev).iloc[0]
+    assert a["fill_rate"] == 1.0 and b["fill_rate"] == 0.5

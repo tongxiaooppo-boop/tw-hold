@@ -143,12 +143,8 @@ def load_quarterly(live: bool = False) -> pd.DataFrame:
     return q
 
 
-def load_dividends() -> pd.DataFrame:
-    """股利政策表：`[ticker, year, pay_date, cash_earnings, cash_surplus, stock_earnings,
-    announce_date, ex_date, ...]`，依 (ticker, year) 排序。
-
-    同一 `year` 可能有多列（季配息、補充決議）——加總成一年一列。
-    """
+def _dividend_rows() -> pd.DataFrame:
+    """股利表逐列（未加總）：欄名正規化＋每股現金股利已搬到最新股本基準。"""
     d = _read("dividend").rename(columns={
         "CashEarningsDistribution": "cash_earnings",
         "CashStatutorySurplus": "cash_surplus",
@@ -162,6 +158,16 @@ def load_dividends() -> pd.DataFrame:
     # 配股／分割前的每股現金股利 ÷ m 搬到最新股本基準（逐筆、加總前做：同一年可能跨事件）
     from reference.corporate_actions import adjust_dividends
     d = adjust_dividends(d, ["cash_earnings", "cash_surplus"])
+    return d
+
+
+def load_dividends() -> pd.DataFrame:
+    """股利政策表：`[ticker, year, pay_date, cash_earnings, cash_surplus, stock_earnings,
+    announce_date, ex_date, ...]`，依 (ticker, year) 排序。
+
+    同一 `year` 可能有多列（季配息、補充決議）——加總成一年一列。
+    """
+    d = _dividend_rows()
     sum_cols = ["cash_earnings", "stock_earnings"]
     if "cash_surplus" in d.columns:
         sum_cols.append("cash_surplus")
@@ -179,3 +185,18 @@ def load_dividends() -> pd.DataFrame:
     cash_cols = [c for c in ["cash_earnings", "cash_surplus"] if c in out.columns]
     out["cash_dividend"] = out[cash_cols].sum(axis=1, min_count=1)
     return out
+
+
+def load_dividend_events() -> pd.DataFrame:
+    """逐次現金除息事件 `[ticker, ex_date, cash_dividend]`（同一檔同一除息日多列加總）。
+
+    `load_dividends()` 一年合成一列、ex_date 只留最後一次，季配／半年配一年只剩一次除息；
+    填息率是「除息事件佔比」，要用這張（2026-11-29 體檢低級 #8）。
+    """
+    d = _dividend_rows()
+    cash_cols = [c for c in ["cash_earnings", "cash_surplus"] if c in d.columns]
+    d["cash_dividend"] = d[cash_cols].sum(axis=1, min_count=1)
+    d["ex_date"] = pd.to_datetime(d["ex_date"], errors="coerce")
+    d = d[d["ex_date"].notna() & (d["cash_dividend"] > 0)]
+    return (d.groupby(["ticker", "ex_date"], as_index=False)["cash_dividend"].sum()
+              .sort_values(["ticker", "ex_date"]).reset_index(drop=True))

@@ -107,8 +107,8 @@ def yield_history(per_hist: pd.DataFrame | None, asof: pd.Timestamp
 
 def add_deposit_verdict(dep: pd.DataFrame, raw_hist: pd.DataFrame | None,
                         adj_hist: pd.DataFrame | None, per_hist: pd.DataFrame | None,
-                        div: pd.DataFrame, asof: pd.Timestamp | None = None
-                        ) -> pd.DataFrame:
+                        div: pd.DataFrame, asof: pd.Timestamp | None = None,
+                        div_events: pd.DataFrame | None = None) -> pd.DataFrame:
     """在 `screen_deposit()` 結果上加 §7.1 兩道硬門檻 + §7.3 買價 + §7.4 verdict / 揭露欄。
 
     §7.1 門檻**只在資料齊時才擋**（raw 缺 → fill_rate NaN → 不擋，標記在 verdict）。
@@ -118,7 +118,8 @@ def add_deposit_verdict(dep: pd.DataFrame, raw_hist: pd.DataFrame | None,
     d["reject_reason"] = d["reject_reason"].astype("object")
     tk = d["ticker"].astype(str)
 
-    fr = fill_rates(raw_hist, div, asof)
+    # 填息率用逐次除息事件（`loader.load_dividend_events`）；沒給才退回年度表（季配一年只算一次）
+    fr = fill_rates(raw_hist, div_events if div_events is not None else div, asof)
     r3 = incl_div_return_3y(adj_hist, asof)
     yh = yield_history(per_hist, asof).set_index("ticker")
     lv = price_levels(adj_hist, asof).set_index("ticker") if adj_hist is not None \

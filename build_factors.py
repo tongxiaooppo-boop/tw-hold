@@ -29,7 +29,7 @@ import numpy as np
 import pandas as pd
 
 from factors.factors import (annual_eps, dividend_factors, quarterly_factors)
-from reference.loader import BUNDLE_DIR, load_dividends, load_quarterly
+from reference.loader import BUNDLE_DIR, load_dividend_events, load_dividends, load_quarterly
 from screener.candidate_pool import build_candidate_pool
 from screener.deposit_pricing import add_deposit_verdict
 from screener.gates import GateError, assert_raw_not_adjusted
@@ -347,7 +347,8 @@ def screen_all() -> dict:
     val = add_value_verdict(val, per_hist, price_hist,
                             share_blocked=cash_reduction_blocked(q, tickers=val["ticker"]))
     # M2 §7.1/§7.3/§7.4：定存兩道新硬門檻 + 殖利率法買價 + verdict
-    dep = add_deposit_verdict(dep, raw_close_hist, price_hist, per_hist, div)
+    dep = add_deposit_verdict(dep, raw_close_hist, price_hist, per_hist, div,
+                              div_events=load_dividend_events())
 
     ind, names = _universe_maps()
     for df in (val, dep):
