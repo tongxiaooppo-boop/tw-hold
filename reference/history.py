@@ -4,7 +4,9 @@
   swing  = tw-swing 短線（只存分享級欄位：代號／名稱／進場／停損／訊號名稱；本 repo 公開，**不存 rule_id 欄位**；
            訊號名稱沿用 tw-swing 公開分享頁上本來就有的文字，其中含「H2」「V6」這類前綴，這不是新洩漏）
   short  = tw-hold 短線（條件掃描 short_scan.json）
-  long   = tw-hold 長波段（swing_list.json 的候選池）
+  long   = tw-hold 長波段（swing_list.json 的候選池）——2026-11-30 起不再寫入（舊候選池退役），舊檔保留
+  long_v2 = tw-hold 長波段新策略「三條件 S3＋MA60」的**模擬單**（swing_v2.json 主策略：明天買、持有、明天賣）。
+           使用者 2026-11-29 定：這條線例外，記模擬單不記候選；濾網中「沒有濾網會買」的不記。
 
 data/history/<asof>.json：{"schema":1,"asof","lines":{"swing":{...},"short":{...},"long":{...}}}
 每條線各自封存：第一次寫入後不覆寫（--force 才改，舊版摘要進 revisions）。
@@ -23,7 +25,8 @@ ROOT = Path(__file__).resolve().parents[1]
 HIST_DIR = ROOT / "data" / "history"
 SCHEMA = 1
 WINDOW = 30
-LINES = {"swing": "tw-swing 短線", "short": "tw-hold 短線（條件掃描）", "long": "tw-hold 長波段（候選池）"}
+LINES = {"swing": "tw-swing 短線", "short": "tw-hold 短線（條件掃描）", "long": "tw-hold 長波段（候選池）",
+         "long_v2": "tw-hold 長波段（三條件 S3＋MA60 模擬單）"}
 #: tw-swing 在 2026-09-10～10-14 有規則輸入資料不完整（PE 百分位全缺）——該段零訊號不可信。
 SWING_DEGRADED = ("2026-09-10", "2026-10-14")
 
@@ -58,6 +61,19 @@ def long_line(doc: dict, origin: str) -> tuple[str, dict]:
                         "stop": _r(x.get("risk_stop")), "fs": x.get("first_seen"),
                         "st": x.get("streak_days")} for x in pool],
         "revisions": []}
+
+
+def long_v2_line(doc: dict, origin: str) -> tuple[str, dict]:
+    """swing_v2.json → (asof, line)。取 strategies 裡 role=='main' 的那一條；找不到 → raise ValueError。
+    candidates 每列 {"t", "nm", "act", "px", "ret"}，順序：明天買 → 明天賣 → 持有（各自依代號排序）：
+      - next_open.buy 每檔：act="明天開盤買"，px=None，ret=None
+      - holdings 中 sell_next_open 有值：act=f"明天開盤賣（{理由}）"（理由用 app.swing_v2_view.REASON_TEXT 的同一份對照——
+        **不准 import app**，把對照表複製成本模組常數 _REASON 並在註解寫「與 app/swing_v2_view.REASON_TEXT 同步」，測試會比對兩者相同），
+        px=_r(close)，ret=_r(ret, 4)
+      - 其餘 holdings：act="持有"，px=_r(close)，ret=_r(ret, 4)
+    status 一律 "ok"；note＝_meta.filter.bear 為 True → "濾網中（0050 低於 60 日線），不買新股"，否則 ""。
+    n＝len(candidates)；另存 "nav"＝nav_now（int）、"ytd"＝_r(ytd.ret, 4)。asof＝_meta.asof。revisions=[]。"""
+    raise NotImplementedError
 
 
 def swing_line(asof: str, cands: list[dict], origin: str, warnings: list[str] | None = None) -> tuple[str, dict]:
