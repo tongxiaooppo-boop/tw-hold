@@ -147,6 +147,17 @@ def data_checks(q: pd.DataFrame, monthly: pd.Series, windows: dict, cls: dict | 
     return out
 
 
+def holdco_pending(ticker: str, q: pd.DataFrame, asof: pd.Timestamp) -> Check | None:
+    """【框架 Opus 2026-11-29】金控新季財報還沒進來時給卡片一句話（data 組 warn，名稱「財報未到」）。
+    - ticker（去後綴）不在 ca.HOLDCO → None。
+    - P＝q 裡 eps 有限值的最新一季；N＝P 的下一季；asof < ca.report_deadline(N 季末)（一般公司都還沒到期）→ None。
+    - asof ≤ ca.holdco_deadline(N)：why＝f"{N} 財報法定期限 {M}/{D}，目前用到 {P}"（M/D 不補零，例 11/30）
+    - asof ＞ ca.holdco_deadline(N)：why＝f"{N} 財報已過法定期限 {M}/{D} 還沒進來，目前用到 {P}"
+    - N、P 寫成 "2026Q3" 格式；q 空或沒有 eps 有限值 → None。
+    呼叫端：val_card.build_card 在 financial 時把非 None 結果接在 data_checks 後面。"""
+    raise NotImplementedError
+
+
 def quarter_sanity(q: pd.DataFrame, n: int = 8, construction: bool = False) -> Check:
     """沿用 card-v2 算法（近 n 季 EPS 與歸母淨利異號、非營建營收 ≤0、毛利 > 營收；缺欄位略過該條）。
     group="data"、name="財報矛盾"；有矛盾 → warn（舊 degrade），why 沿用舊句。"""

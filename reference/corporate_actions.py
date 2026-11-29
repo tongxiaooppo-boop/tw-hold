@@ -316,6 +316,19 @@ def report_deadline(period_end) -> pd.Timestamp:
     return pd.Timestamp(pe.year + (1 if pe.month == 12 else 0), mo, dd)
 
 
+#: 金控 13 家（產業別只有「金融保險業」，分不出金控，所以寫死；build_lists.HOLDCO 改引用這裡）。
+#: 新設／合併金控要手動改這裡。【框架 Opus 2026-11-29，不得改名】
+HOLDCO = ("2880", "2881", "2882", "2883", "2884", "2885", "2886", "2887",
+          "2889", "2890", "2891", "2892", "5880")
+#: 金控財報法定期限（季末月 → 月, 日）：Q1 5/30、Q2 8/31、Q3 11/30、Q4 隔年 3/31
+_HOLDCO_DEADLINE = {3: (5, 30), 6: (8, 31), 9: (11, 30), 12: (3, 31)}
+
+
+def holdco_deadline(period_end) -> pd.Timestamp:
+    """金控版 report_deadline。"""
+    raise NotImplementedError
+
+
 def _basis_switched_at(sh: np.ndarray, i: int, m: float):
     """第 i 季（模糊季）的隱含股數是新基準嗎？True/False；判不了 → None。
     比「跟上一季比 ≈m、跟下一季比 ≈1」vs「跟上一季 ≈1、跟下一季 ≈m」哪個比較像。"""
