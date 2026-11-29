@@ -3,7 +3,7 @@
 全部用 tmp_path 小型假資料（3～6 檔、300～400 個交易日），不讀 data/ 真檔、不連網。
 每個測試的預期寫在 docstring，實作不准改預期；做不到就停下回報。
 """
-import copy
+import json
 from types import SimpleNamespace
 
 import numpy as np
@@ -87,6 +87,52 @@ def every_day_buys(panel, tickers, start):
     return {d: list(tickers) for d in panel.cal if d >= pd.Timestamp(start)}
 
 
+def write_inputs(root, long_df, shares_days=None, drop_raw_last=0, etf_drop_last=0, with_shares=True,
+                 extra_ticker=None):
+    """把假長表拆成 bundle／selfhost／universe／etf 檔，回傳各路徑 dict。"""
+    bundle, sh, etf = root / "bundle", root / "selfhost", root / "etf"
+    (bundle / "fundamentals").mkdir(parents=True)
+    sh.mkdir()
+    etf.mkdir()
+    adj = long_df[["date", "ticker", "open", "high", "low", "close", "volume"]].copy()
+    raw = long_df[["ticker", "market", "date", "raw_open", "raw_high", "raw_low", "raw_close", "value", "ref"]].copy()
+    raw = raw.rename(columns={"raw_open": "open", "raw_high": "high", "raw_low": "low", "raw_close": "close"})
+    raw["chg"] = raw["close"] - raw["ref"]
+    raw = raw.drop(columns=["ref"])
+    if extra_ticker:
+        adj = pd.concat([adj, adj[adj.ticker.eq("1101")].assign(ticker=extra_ticker)])
+        raw = pd.concat([raw, raw[raw.ticker.eq("1101")].assign(ticker=extra_ticker)])
+    if drop_raw_last:
+        raw = raw[raw.date <= raw.date.max() - pd.tseries.offsets.BDay(drop_raw_last)]
+    adj.to_parquet(bundle / "prices_adj.parquet")
+    raw.to_parquet(sh / "raw_prices.parquet")
+    dates = sorted(long_df.date.unique())
+    if with_shares:
+        n = shares_days or len(dates)
+        keep = dates[:n]
+        rows = [dict(ticker=t, market="TW", date=d, issued_shares=g.shares.iloc[0], src="x")
+                for t, g in long_df.groupby("ticker") if t != "1106" for d in keep]
+        pd.DataFrame(rows).to_parquet(sh / "shares.parquet")
+    else:
+        pd.DataFrame(columns=["ticker", "market", "date", "issued_shares", "src"]).to_parquet(sh / "shares.parquet")
+    tick = sorted(long_df.ticker.unique())
+    pd.DataFrame({"ticker": tick, "stock_name": [f"名{t}" for t in tick], "industry": ["半導體業"] * len(tick),
+                  "market_type": ["TW"] * len(tick), "listed_shares": [7e7] * len(tick)}
+                 ).to_parquet(bundle / "fundamentals" / "universe.parquet")
+    months = pd.period_range("2022-01", "2026-12", freq="M")
+    pd.DataFrame([dict(ticker=t, month=str(m), revenue=1e6 * (1 + 0.01 * i), announced=pd.Timestamp("2026-01-01"))
+                  for t in tick for i, m in enumerate(months)]).to_parquet(bundle / "revenue.parquet")
+    idx = make_idx(pd.DatetimeIndex(dates))
+    if etf_drop_last:
+        idx = idx.iloc[:-etf_drop_last]
+    e = idx.assign(ticker="0050", high=idx.close, low=idx.close, volume=1, source="t")
+    e.to_parquet(etf / "prices.parquet")
+    pd.DataFrame(columns=["ticker", "date", "type", "cash", "prev_close", "ref_price", "factor", "source"]
+                 ).to_parquet(etf / "events.parquet")
+    return dict(bundle_dir=bundle, selfhost_dir=sh, universe_path=bundle / "fundamentals" / "universe.parquet",
+                etf_dir=etf)
+
+
 def test_keep_open_same_nav_and_trades():
     """同一份資料、同一策略：keep_open=True 與 False 的 nav 逐值相同；
     False 的 trades ＝ True 的 trades ＋ reason='end' 的那幾筆；True 的 open_positions 代號＝False 的 'end' 代號。"""
@@ -159,27 +205,64 @@ def test_load_prices_long_columns_and_ref(tmp_path):
     """live.load_prices_long 吃假的 prices_adj／raw_prices／shares／universe：
     欄位＝date, ticker, market, open, high, low, close, raw_open, raw_high, raw_low, raw_close, ref, value, shares, volume；
     ref＝raw close − chg；5 碼代號（例 00631L）被濾掉。"""
-    pytest.skip("步驟 2 實作")
+    from screener.swing_v2 import live
+    px = make_long(n_days=40)
+    paths = write_inputs(tmp_path, px, extra_ticker="00631L")
+    df, info = live.load_prices_long(**paths)
+    assert list(df.columns) == ["date", "ticker", "market", "open", "high", "low", "close", "raw_open", "raw_high",
+                                "raw_low", "raw_close", "ref", "value", "shares", "volume"]
+    assert "00631L" not in set(df.ticker)
+    m = df.merge(px[["date", "ticker", "ref"]], on=["date", "ticker"], suffixes=("", "_x"))
+    assert len(m) == len(df) and np.allclose(m.ref, m.ref_x)
+    assert info["n_tickers"] == 6
 
 
 def test_load_prices_long_common_cutoff(tmp_path):
     """raw_prices 比 prices_adj 少最後 1 天 → 長表最大日＝raw 最大日；info['adj_last'] 比 info['asof'] 晚一天。"""
-    pytest.skip("步驟 2 實作")
+    from screener.swing_v2 import live
+    px = make_long(n_days=40)
+    paths = write_inputs(tmp_path, px, drop_raw_last=1)
+    df, info = live.load_prices_long(**paths)
+    assert df.date.max() == pd.Timestamp(info["raw_last"]) == pd.Timestamp(info["asof"])
+    assert pd.Timestamp(info["adj_last"]) > pd.Timestamp(info["asof"])
 
 
 def test_load_prices_long_shares_ffill_and_fallback(tmp_path):
     """shares 只到第 10 天 → 之後各天沿用第 10 天的股數；完全沒有 shares 紀錄的代號用 universe.listed_shares。"""
-    pytest.skip("步驟 2 實作")
+    from screener.swing_v2 import live
+    px = make_long(n_days=40)
+    paths = write_inputs(tmp_path, px, shares_days=10)
+    df, _ = live.load_prices_long(**paths)
+    dates = sorted(px.date.unique())
+    a = df[df.ticker.eq("1101")].set_index("date").shares
+    assert a.loc[dates[10:]].nunique() == 1 and a.loc[dates[9]] == 1e8 and a.loc[dates[-1]] == 1e8
+    assert (df[df.ticker.eq("1106")].shares == 7e7).all()
 
 
 def test_load_prices_long_missing_file(tmp_path):
     """raw_prices.parquet 不存在 → raise live.MissingInput，訊息含檔名。"""
-    pytest.skip("步驟 2 實作")
+    from screener.swing_v2 import live
+    px = make_long(n_days=40)
+    paths = write_inputs(tmp_path, px)
+    (paths["selfhost_dir"] / "raw_prices.parquet").unlink()
+    with pytest.raises(live.MissingInput, match="raw_prices.parquet"):
+        live.load_prices_long(**paths)
 
 
 def test_revenue_live_period_month(tmp_path):
     """load_revenue_live：month 轉成 Period('M')；同 (ticker, month) 兩筆取最後一筆；industry 來自 universe。"""
-    pytest.skip("步驟 2 實作")
+    from screener.swing_v2 import live
+    px = make_long(n_days=40)
+    paths = write_inputs(tmp_path, px)
+    f = paths["bundle_dir"] / "revenue.parquet"
+    r = pd.read_parquet(f)
+    dup = r[(r.ticker == "1101") & (r.month == "2024-01")].assign(revenue=999.0)
+    pd.concat([r, dup]).to_parquet(f)
+    out = live.load_revenue_live(paths["bundle_dir"], paths["universe_path"])
+    assert out.month.dtype == "period[M]"
+    row = out[(out.ticker == "1101") & (out.month == pd.Period("2024-01", "M"))]
+    assert len(row) == 1 and row.revenue.iloc[0] == 999.0
+    assert set(out.industry) == {"半導體業"}
 
 
 def test_watch_text_ext():
@@ -216,20 +299,50 @@ def test_keep_open_rejects_entry_delay():
 
 def test_ext_streak_uses_traded_days(tmp_path):
     """某股中間停牌 2 天（該日無收盤）：streak 只算有成交的日子——停牌前連 1 天、復牌後再 1 天 → streak＝2，不是 4；停牌日 streak 為 NaN。"""
-    pytest.skip("步驟 2 實作")
+    panel, univ, idx = setup(n_days=300, drop_days={"1101": {203, 204}})
+    sig, below3, streak = S.build_signals(panel, univ, idx)
+    col = streak["1101"]
+    assert col.loc[panel.cal[[203, 204]]].isna().all()
+    c = panel.close["1101"].dropna()
+    b = (c < c.rolling(20).mean()).astype(int)
+    expect = b.groupby((b == 0).cumsum()).cumsum().astype(float)
+    assert np.array_equal(col.loc[c.index].to_numpy(), expect.to_numpy())
+    assert expect.max() >= 2, "測試資料應有連續跌破"
 
 
 def test_live_cutoff_includes_0050(tmp_path):
     """0050 最後日比 adj／raw 早 1 天 → info['asof']＝0050 最後日，長表沒有更晚的列。"""
-    pytest.skip("步驟 2 實作")
+    from screener.swing_v2 import live
+    px = make_long(n_days=40)
+    paths = write_inputs(tmp_path, px, etf_drop_last=1)
+    df, info = live.load_prices_long(**paths)
+    assert info["asof"] == info["etf_last"] and pd.Timestamp(info["asof"]) < pd.Timestamp(info["adj_last"])
+    assert df.date.max() == pd.Timestamp(info["asof"])
 
 
 def test_build_payload_schema(tmp_path):
     """build_swing_v2.build() 吃 tmp_path 假資料：strategies 依 REGISTRY 順序 X3、X2、L1；
     每個策略有 ytd/prev_year/nav_now/cash/holdings/next_open/signals/trades/scan_note；_meta.filter 有 ma/close_0050/ma_0050/bear。"""
-    pytest.skip("步驟 2 實作")
+    import build_swing_v2
+    px = make_long(n_days=800, start="2023-09-01")
+    paths = write_inputs(tmp_path, px)
+    out = build_swing_v2.build(**paths)
+    assert [x["key"] for x in out["strategies"]] == ["X3", "X2", "L1"]
+    need = {"ytd", "prev_year", "nav_now", "cash", "holdings", "next_open", "signals", "trades", "scan_note"}
+    year = int(out["_meta"]["asof"][:4])
+    for st in out["strategies"]:
+        assert need <= set(st)
+        assert {"buy", "sell"} == set(st["next_open"])
+        assert st["prev_year"] is not None and st["prev_year"]["year"] == year - 1
+    assert {"ma", "close_0050", "ma_0050", "bear"} <= set(out["_meta"]["filter"])
+    json.dumps(out, ensure_ascii=False)
 
 
 def test_main_missing_input_keeps_old_json(tmp_path, monkeypatch):
     """OUT 先寫一份舊 JSON；輸入缺檔 → main() 回 0，OUT 內容不變。"""
-    pytest.skip("步驟 2 實作")
+    import build_swing_v2
+    out = tmp_path / "swing_v2.json"
+    out.write_text('{"old": 1}', encoding="utf-8")
+    monkeypatch.setattr(build_swing_v2, "OUT", out)
+    assert build_swing_v2.main(["--selfhost-dir", str(tmp_path / "missing")]) == 0
+    assert out.read_text(encoding="utf-8") == '{"old": 1}'

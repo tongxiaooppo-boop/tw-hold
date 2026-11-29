@@ -51,22 +51,143 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import pandas as pd
+
 ROOT = Path(__file__).resolve().parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from screener.swing_v2 import engine, features as F, live, strategies as S  # noqa: E402
+
 OUT = ROOT / "data" / "derived" / "swing_v2.json"
+MIN_WARMUP_DAYS = 250
+
+
+def _num(x, nd=None):
+    x = float(x)
+    if not math.isfinite(x):
+        return None
+    return round(x, nd) if nd is not None else x
+
+
+def _date(t) -> str:
+    return pd.Timestamp(t).strftime("%Y-%m-%d")
+
+
+def _idx_ret(idx_close: pd.Series, end, prev_end):
+    """0050 含息：end 當天（或之前最近）收盤 / prev_end 當天（或之前最近）收盤 − 1；沒有 prev 資料回 None。"""
+    a = idx_close.loc[:pd.Timestamp(end)]
+    b = idx_close.loc[:pd.Timestamp(prev_end)]
+    if a.empty or b.empty:
+        return None
+    return _num(a.iloc[-1] / b.iloc[-1] - 1, 6)
+
+
+def _mdd(nav: pd.Series):
+    return _num((nav / nav.cummax() - 1).min(), 6) if len(nav) else None
 
 
 def build(bundle_dir: Path | None = None, selfhost_dir: Path | None = None,
           universe_path: Path | None = None, etf_dir: Path | None = None) -> dict:
     """跑完三條策略，回傳上面格式的 payload（不寫檔）。None＝用 live 模組預設路徑。"""
-    raise NotImplementedError
+    paths = {k: v for k, v in dict(bundle_dir=bundle_dir, selfhost_dir=selfhost_dir,
+                                   universe_path=universe_path, etf_dir=etf_dir).items() if v is not None}
+    px, info = live.load_prices_long(**paths)
+    rev = live.load_revenue_live(**{k: v for k, v in paths.items() if k in ("bundle_dir", "universe_path")})
+    idx = live.load_0050_live(**{k: v for k, v in paths.items() if k == "etf_dir"})
+    nm = live.names(**{k: v for k, v in paths.items() if k == "universe_path"})
+    panel = F.Panel(px)
+    univ = F.build_universe(panel, rev)
+    signals = S.build_signals(panel, univ, idx)
+
+    asof = pd.Timestamp(info["asof"])
+    year = asof.year
+    cap = S.RUN_KW["capital"]
+    idx_close = idx.set_index("date").close.sort_index()
+    marks = panel.close.ffill()
+    cal = panel.cal
+    name = lambda t: nm.get(t, t)
+
+    close_0050 = idx_close.loc[:asof].iloc[-1]
+    ma_0050 = idx_close.rolling(S.RUN_KW["market_ma"]).mean().loc[:asof].iloc[-1]
+    meta = {"asof": info["asof"],
+            "built_at": datetime.now(timezone(timedelta(hours=8))).isoformat(timespec="seconds"),
+            "data_from": info["data_from"], "adj_last": info["adj_last"], "raw_last": info["raw_last"],
+            "etf_last": info["etf_last"], "shares_last": info["shares_last"],
+            "capital": cap, "N": S.N,
+            "filter": {"ma": S.RUN_KW["market_ma"], "close_0050": _num(close_0050, 2),
+                       "ma_0050": _num(ma_0050, 2), "bear": bool(close_0050 < ma_0050)}}
+
+    strategies = []
+    for reg in S.REGISTRY:
+        key = reg["key"]
+        st = S.make_strategy(key, signals)
+        r = engine.run(st, panel, univ, rev, None, idx, start=f"{year}-01-01", end=asof,
+                       keep_open=True, **S.RUN_KW)
+        nav = r.nav
+        ytd = {"year": year, "ret": _num(nav.iloc[-1] / cap - 1, 6) if len(nav) else None,
+               "ret_0050": _idx_ret(idx_close, asof, f"{year - 1}-12-31"),
+               "mdd": _mdd(nav), "n_trades": len(r.trades) + len(r.open_positions),
+               "nav": [[_date(d), int(round(v))] for d, v in nav.items()]}
+
+        prev_year = None
+        if int((cal < pd.Timestamp(f"{year - 1}-01-01")).sum()) >= MIN_WARMUP_DAYS:
+            st2 = S.make_strategy(key, signals)
+            rp = engine.run(st2, panel, univ, rev, None, idx, start=f"{year - 1}-01-01",
+                            end=f"{year - 1}-12-31", keep_open=False, **S.RUN_KW)
+            if len(rp.nav):
+                prev_year = {"year": year - 1, "ret": _num(rp.nav.iloc[-1] / cap - 1, 6),
+                             "ret_0050": _idx_ret(idx_close, f"{year - 1}-12-31", f"{year - 2}-12-31"),
+                             "mdd": _mdd(rp.nav), "n_trades": len(rp.trades)}
+
+        buys = [{"ticker": t, "name": name(t), "signal_date": _date(sd), "amount": int(round(a))}
+                for t, a, sd in r.pending_buys]
+        sells = [{"ticker": t, "name": name(t), "reason": why} for t, why in r.pending_sells.items()]
+        buy_set = {b["ticker"] for b in buys}
+        holdings = []
+        for pos in r.open_positions:
+            close = float(marks.at[asof, pos.ticker])
+            watch = st.watch(pos, r.last_ctx) if r.last_ctx is not None else ""
+            holdings.append({"ticker": pos.ticker, "name": name(pos.ticker), "entry_date": _date(pos.entry_date),
+                             "entry_px": _num(pos.entry_px, 2), "close": _num(close, 2),
+                             "ret": _num(close / pos.entry_px - 1, 6), "held_days": int(pos.held_days),
+                             "amount": int(round(pos.amount)), "watch": watch,
+                             "sell_next_open": r.pending_sells.get(pos.ticker)})
+        trades = [{"ticker": t.ticker, "name": name(t.ticker), "signal_date": _date(t.signal_date),
+                   "entry_date": _date(t.entry_date), "exit_date": _date(t.exit_date),
+                   "entry_px": _num(t.entry_px, 2), "exit_px": _num(t.exit_px, 2),
+                   "ret": _num(t.exit_px / t.entry_px - 1, 6), "pnl": int(round(t.pnl)), "reason": t.reason}
+                  for t in sorted(r.trades, key=lambda t: (t.exit_date, t.entry_date), reverse=True)]
+        strategies.append({
+            "key": key, "label": reg["label"], "role": reg["role"], "scan_note": st.scan_note,
+            "ytd": ytd, "prev_year": prev_year,
+            "nav_now": int(round(nav.iloc[-1])) if len(nav) else int(cap), "cash": int(round(r.cash)),
+            "holdings": holdings,
+            "next_open": {"buy": buys, "sell": sells},
+            "signals": [{"ticker": t, "name": name(t), "taken": t in buy_set} for t in r.last_rank[:30]],
+            "trades": trades})
+    return {"_meta": meta, "strategies": strategies}
 
 
 def main(argv: list[str] | None = None) -> int:
     """解析參數 → build() → 寫 OUT；MissingInput → warning、不寫、return 0。"""
-    raise NotImplementedError
+    ap = argparse.ArgumentParser(description="長波段 v2 產生器")
+    ap.add_argument("--selfhost-dir", type=Path, default=None, help="raw_prices／shares 所在資料夾")
+    args = ap.parse_args(argv)
+    try:
+        payload = build(selfhost_dir=args.selfhost_dir)
+    except live.MissingInput as e:
+        print(f"::warning::swing_v2 輸入缺少，保留舊 JSON：{e}")
+        return 0
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+    print(f"wrote {OUT}（asof {payload['_meta']['asof']}）")
+    return 0
 
 
 if __name__ == "__main__":
