@@ -54,13 +54,16 @@ def _load(rel: str) -> dict | None:
 def live() -> int:
     refresh_holidays()
     d = ROOT / "data" / "derived"
-    sc, sw = _load("data/derived/short_scan.json"), _load("data/derived/swing_list.json")
+    sc, v2 = _load("data/derived/short_scan.json"), _load("data/derived/swing_v2.json")
     if sc:
         a, ln = H.short_line(sc, "live")
         print("short", a, H.add_line(a, "short", ln))
-    if sw:
-        a, ln = H.long_line(sw, "live")
-        print("long ", a, H.add_line(a, "long", ln))
+    if v2:
+        try:
+            a, ln = H.long_v2_line(v2, "live")
+            print("long2", a, H.add_line(a, "long_v2", ln))
+        except ValueError as e:
+            print(f"[WARN] swing_v2.json 沒有主策略，long_v2 線今天不記：{e}")
     try:
         req = urllib.request.Request(SWING_SHARE_URL, headers={"User-Agent": "tw-hold"})
         share = json.loads(urllib.request.urlopen(req, timeout=20).read().decode("utf-8"))

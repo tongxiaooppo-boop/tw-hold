@@ -95,7 +95,7 @@ jobs:
       # 產生、寫進 corporate_actions_resolved.json，事件前的每股 EPS／股利 ÷ 股數比。
       # 2026-10-30 起取代「bundle 跳空偵測 + FinMind」（自建包價格已還原，永遠偵測不到）。
       # 要在 build_lists 之前跑，當次就修好。下載失敗 → resolve_splits 維持既有 json。
-      - name: 下載自建事件表（股數事件來源）
+      - name: 下載自建事件表＋日線＋股數
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.DATA_REPO_PAT || github.token }}
@@ -103,10 +103,10 @@ jobs:
         run: |
           mkdir -p data/selfhost
           for try in 1 2 3; do
-            gh release download selfhost-data -D data/selfhost -p corp_actions.parquet --clobber && break
+            gh release download selfhost-data -D data/selfhost -p corp_actions.parquet -p raw_prices.parquet -p shares.parquet --clobber && break
             sleep $((try * 10))
           done
-          ls -la data/selfhost/corp_actions.parquet
+          ls -la data/selfhost/corp_actions.parquet data/selfhost/raw_prices.parquet data/selfhost/shares.parquet
 
       - name: 股數事件表（corp_actions → resolved.json）
         continue-on-error: true
@@ -144,6 +144,12 @@ jobs:
         id: etf_build
         continue-on-error: true
         run: python build_etf.py
+
+      # 長波段 v2（三條每年歸零策略，今年 1/1 重跑到今天）。輸入缺 → 只印 warning、保留舊 JSON（app 會顯示資料停在哪天）。
+      - name: 長波段 v2
+        id: swing_v2
+        continue-on-error: true
+        run: python build_swing_v2.py              # → data/derived/swing_v2.json
 
       # 短線條件掃描（多軌體檢「⚡ 短線」檢核表掃 universe → 短線頁第四個名單）。
       # 讀主動 ETF 旗標當 context，所以排在旗標之後；掛了不擋三清單（app 沒這支 JSON 就不顯示該區）。
@@ -324,6 +330,12 @@ jobs:
         if: always() && (steps.etf_track.outcome == 'failure' || steps.etf_build.outcome == 'failure')
         run: |
           echo "::error::ETF 收集或衍生失敗（沒登記的分割會讓 build_etf 故意失敗，看 log）"
+          exit 1
+
+      - name: 長波段 v2 失敗就讓 job 變紅
+        if: always() && steps.swing_v2.outcome == 'failure'
+        run: |
+          echo "::error::長波段 v2 產生失敗，swing_v2.json 沿用舊檔——看『長波段 v2』那步的 log"
           exit 1
 
       # 私有資料還原失敗 → 今天的 PCF／指數序列沒有推上去（上面已跳過）；讓 job 變紅，才不會「綠燈但資料沒存」。
