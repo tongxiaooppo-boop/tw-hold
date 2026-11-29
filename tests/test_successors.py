@@ -18,43 +18,85 @@
 - test_holdco_pending_after_deadline：同上 asof 2026-12-02 → why＝"2026Q3 財報已過法定期限 11/30 還沒進來，目前用到 2026Q2"。
 - test_holdco_pending_none：2881 已有 2026Q3 → None；非金控 2801 → None；asof 2026-11-10（一般期限 11/14 前）→ None。
 """
+import pandas as pd
 import pytest
+
+from reference import successors as sc
+
+
+def _q(ticker, periods, eps0=1.0, rev=100.0):
+    return pd.DataFrame({"ticker": ticker, "period_end": pd.to_datetime(periods),
+                         "eps": [eps0 + i for i in range(len(periods))],
+                         "revenue": rev})
+
+
+OLD_P = ["2025-03-31", "2025-06-30", "2025-09-30", "2025-12-31", "2026-03-31", "2026-06-30"]
+NEW_P = ["2026-06-30", "2026-09-30"]
 
 
 def test_splice_prepends_old_before_first_new():
-    raise NotImplementedError
+    old, new = _q("5371", OLD_P), _q("3718", NEW_P, eps0=50.0)
+    out = sc.splice(new, old, "period_end", ("eps",), 1.0, "3718")
+    assert len(out) == 7
+    assert list(out["period_end"]) == list(pd.to_datetime(OLD_P + ["2026-09-30"]))
+    assert (out["ticker"] == "3718").all()
+    assert out.loc[out["period_end"] == "2026-06-30", "eps"].iloc[0] == 50.0
+    assert list(out.index) == list(range(7))
 
 
 def test_splice_no_gap_fill():
-    raise NotImplementedError
+    old = _q("5371", ["2026-03-31", "2026-06-30"])
+    new = _q("3718", ["2026-03-31", "2026-09-30"])
+    out = sc.splice(new, old, "period_end", ("eps",), 1.0, "3718")
+    assert list(out["period_end"]) == list(pd.to_datetime(["2026-03-31", "2026-09-30"]))
 
 
 def test_splice_new_empty_takes_all_old():
-    raise NotImplementedError
+    old = _q("5371", OLD_P)
+    out = sc.splice(_q("3718", []), old, "period_end", ("eps",), 1.0, "3718")
+    assert len(out) == 6
+    assert (out["ticker"] == "3718").all()
 
 
 def test_splice_ratio_scales_per_share_only():
-    raise NotImplementedError
+    old, new = _q("5371", OLD_P, eps0=4.0, rev=100.0), _q("3718", NEW_P, eps0=9.0)
+    out = sc.splice(new, old, "period_end", ("eps",), 2.0, "3718")
+    first = out.iloc[0]
+    assert first["eps"] == 2.0 and first["revenue"] == 100.0
+    assert list(out["eps"].iloc[-2:]) == [9.0, 10.0]
 
 
 def test_splice_keeps_suffix():
-    raise NotImplementedError
+    old, new = _q("5371.TWO", OLD_P), _q("3718.TWO", NEW_P)
+    out = sc.splice(new, old, "period_end", ("eps",), 1.0, "3718")
+    assert (out["ticker"] == "3718.TWO").all()
 
 
 def test_splice_month_strings():
-    raise NotImplementedError
+    old = pd.DataFrame({"ticker": "5371", "month": ["2026-05", "2026-06", "2026-07"], "revenue": 1.0})
+    new = pd.DataFrame({"ticker": "3718", "month": ["2026-07", "2026-08"], "revenue": 2.0})
+    out = sc.splice(new, old, "month", (), 1.0, "3718")
+    assert list(out["month"]) == ["2026-05", "2026-06", "2026-07", "2026-08"]
+    assert all(isinstance(m, str) for m in out["month"])
 
 
 def test_apply_panel_keeps_old_rows():
-    raise NotImplementedError
+    df = pd.concat([_q("5371", OLD_P), _q("3718", NEW_P), _q("2330", NEW_P)], ignore_index=True)
+    out = sc.apply_panel(df, "period_end", ("eps",))
+    assert (out["ticker"] == "5371").sum() == 6
+    assert (out["ticker"] == "3718").sum() == 7
+    assert (out["ticker"] == "2330").sum() == 2
 
 
 def test_apply_panel_untouched_without_old():
-    raise NotImplementedError
+    df = pd.concat([_q("3718", NEW_P), _q("2330", NEW_P)], ignore_index=True)
+    out = sc.apply_panel(df, "period_end", ("eps",))
+    pd.testing.assert_frame_equal(out, df)
 
 
 def test_predecessor_lookup():
-    raise NotImplementedError
+    assert sc.predecessor("3718.TWO").old == "5371"
+    assert sc.predecessor("2330") is None
 
 
 def test_load_quarterly_3718_real():

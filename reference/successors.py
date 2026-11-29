@@ -55,9 +55,17 @@ SUCCESSORS: dict[str, Successor] = {
 PER_SHARE_COLS: tuple[str, ...] = ("eps",)
 
 
+def _base(code) -> str:
+    return str(code).split(".", 1)[0]
+
+
 def predecessor(code: str) -> Successor | None:
     """去後綴後查 SUCCESSORS；沒有 → None。"""
-    raise NotImplementedError
+    return SUCCESSORS.get(_base(code))
+
+
+def _dt(s: pd.Series) -> pd.Series:
+    return pd.to_datetime(s)
 
 
 def splice(new: pd.DataFrame, old: pd.DataFrame, key: str, per_share: tuple[str, ...],
@@ -66,11 +74,50 @@ def splice(new: pd.DataFrame, old: pd.DataFrame, key: str, per_share: tuple[str,
     per_share 欄 ÷ ratio、ticker 欄（有的話）換成 code（保留後綴），接在 new 前面；
     依 key 排序、index 重設。key 欄型別沿用輸入（Timestamp 或 "YYYY-MM" 字串都要能比大小：
     比較時一律 pd.to_datetime 轉，輸出保留原值）。new、old 欄位不同 → 取聯集，缺的填 NaN。"""
-    raise NotImplementedError
+    if old is None or len(old) == 0:
+        return new.reset_index(drop=True)
+    if len(new):
+        pick = old[_dt(old[key]) < _dt(new[key]).min()].copy()
+    else:
+        pick = old.copy()
+    if len(pick) == 0:
+        return new.reset_index(drop=True)
+    if ratio != 1:
+        for c in per_share:
+            if c in pick.columns:
+                pick[c] = pd.to_numeric(pick[c], errors="coerce") / ratio
+    if "ticker" in pick.columns:
+        base = _base(code)
+
+        def swap(t):
+            t = str(t)
+            return base + (("." + t.split(".", 1)[1]) if "." in t else "")
+        pick["ticker"] = pick["ticker"].map(swap)
+    parts = [x for x in (pick, new) if len(x)]
+    out = pd.concat(parts, ignore_index=True, sort=False)
+    order = _dt(out[key]).sort_values(kind="stable").index
+    return out.loc[order].reset_index(drop=True)
 
 
 def apply_panel(df: pd.DataFrame, key: str, per_share: tuple[str, ...],
                 ticker_col: str = "ticker") -> pd.DataFrame:
     """多代號長表：對 SUCCESSORS 每一組，取 df 中新代號、前身的列跑 splice，
     結果＝df 去掉新代號原列 ＋ splice 結果（前身原列保留）。依 (ticker, key) 排序、index 重設。"""
-    raise NotImplementedError
+    if df is None or len(df) == 0 or ticker_col not in df.columns or key not in df.columns:
+        return df
+    out = df
+    touched = False
+    for new_code, s in SUCCESSORS.items():
+        base = out[ticker_col].astype(str).str.split(".", n=1).str[0]
+        old_rows = out[base == s.old]
+        if old_rows.empty:
+            continue
+        is_new = base == new_code
+        spliced = splice(out[is_new], old_rows, key, per_share, s.ratio, new_code)
+        out = pd.concat([x for x in (out[~is_new], spliced) if len(x)], ignore_index=True, sort=False)
+        touched = True
+    if not touched:
+        return df
+    out = out.assign(_k=_dt(out[key]), _t=out[ticker_col].astype(str))
+    out = out.sort_values(["_t", "_k"], kind="stable").drop(columns=["_k", "_t"])
+    return out.reset_index(drop=True)
