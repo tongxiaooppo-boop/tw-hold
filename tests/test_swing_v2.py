@@ -104,6 +104,7 @@ def write_inputs(root, long_df, shares_days=None, drop_raw_last=0, etf_drop_last
         raw = pd.concat([raw, raw[raw.ticker.eq("1101")].assign(ticker=extra_ticker)])
     if drop_raw_last:
         raw = raw[raw.date <= raw.date.max() - pd.tseries.offsets.BDay(drop_raw_last)]
+    adj = adj.assign(ticker=adj["ticker"] + ".TW")  # 線上 prices_adj 的代號帶 .TW／.TWO
     adj.to_parquet(bundle / "prices_adj.parquet")
     raw.to_parquet(sh / "raw_prices.parquet")
     dates = sorted(long_df.date.unique())

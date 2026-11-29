@@ -69,7 +69,7 @@ def load_prices_long(bundle_dir: Path = BUNDLE_DIR, selfhost_dir: Path = SELFHOS
 
     adj = _read(adj_p, ["date", "ticker", "open", "high", "low", "close", "volume"])
     adj = adj[["date", "ticker", "open", "high", "low", "close", "volume"]].copy()
-    adj["ticker"] = adj["ticker"].astype(str)
+    adj["ticker"] = adj["ticker"].astype(str).str.replace(r"\.(TW|TWO)$", "", regex=True)  # 線上檔代號帶 .TW／.TWO
     adj = adj[adj["ticker"].str.fullmatch(r"\d{4}")]
     adj["date"] = pd.to_datetime(adj["date"]).astype("datetime64[ns]")
 
