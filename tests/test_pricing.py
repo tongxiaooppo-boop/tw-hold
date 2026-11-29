@@ -89,3 +89,38 @@ def test_無股價_退化為資料不足():
     out = add_value_verdict(val, None, None, asof=ASOF).iloc[0]
     assert out["verdict"] == "資料不足（無股價）"
     assert pd.isna(out["cheap_threshold"])
+
+
+def _q(ticker, periods):
+    return pd.DataFrame({"ticker": ticker, "period_end": pd.to_datetime(periods), "eps": 1.0})
+
+
+def test_現金減資後新財報前_擋下且不給價(monkeypatch):
+    """2026-11-29 體檢 #6：減資後 TTM EPS 是舊股數、股價是新股數 → 與估值卡一樣不給價。"""
+    from reference import corporate_actions as ca
+    from screener.pricing import CASH_REDUCTION_VERDICT, cash_reduction_blocked
+    monkeypatch.setattr(ca, "SPLITS", {"1001": [{"date": "2026-08-20", "type": "cap_reduction", "m": None}],
+                                       "1002": [{"date": "2026-02-10", "type": "cap_reduction", "m": None}],
+                                       "1003": [{"date": "2026-08-20", "type": "cap_reduction", "m": 0.8}]})
+    monkeypatch.setattr(ca, "EVENTS_OK", True)
+    q = pd.concat([_q("1001", ["2026-06-30"]),                  # 事件在 Q3，Q3 財報還沒到 → 擋
+                   _q("1002", ["2026-03-31", "2026-06-30"]),    # 事件在 Q1，Q1 財報已到 → 不擋
+                   _q("1003", ["2026-06-30"])])                 # 有 m 的減資會還原 → 不擋
+    blocked = cash_reduction_blocked(q, asof=ASOF)
+    assert blocked == {"1001"}
+    val = pd.concat([_val_row(ticker="1001", close=100.0, normalized_eps=10.0),
+                     _val_row(ticker="1002", close=100.0, normalized_eps=10.0)], ignore_index=True)
+    per = pd.concat([_per_hist("1001", 15.0), _per_hist("1002", 15.0)])
+    px = pd.concat([_price_hist("1001", 90.0), _price_hist("1002", 90.0)])
+    out = add_value_verdict(val, per, px, asof=ASOF, share_blocked=blocked).set_index("ticker")
+    assert out.loc["1001", "verdict"] == CASH_REDUCTION_VERDICT
+    assert pd.isna(out.loc["1001", "cheap_threshold"]) and pd.isna(out.loc["1001", "upside_pct"])
+    assert pd.isna(out.loc["1001", "buy_low"])
+    assert out.loc["1002", "verdict"] == "推薦"
+
+
+def test_現金減資_事件表讀不到_不擋(monkeypatch):
+    from reference import corporate_actions as ca
+    from screener.pricing import cash_reduction_blocked
+    monkeypatch.setattr(ca, "EVENTS_OK", False)
+    assert cash_reduction_blocked(_q("1001", ["2026-06-30"]), asof=ASOF) == set()

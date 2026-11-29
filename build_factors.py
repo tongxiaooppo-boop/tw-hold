@@ -33,7 +33,7 @@ from reference.loader import BUNDLE_DIR, load_dividends, load_quarterly
 from screener.candidate_pool import build_candidate_pool
 from screener.deposit_pricing import add_deposit_verdict
 from screener.gates import GateError, assert_raw_not_adjusted
-from screener.pricing import add_value_verdict
+from screener.pricing import add_value_verdict, cash_reduction_blocked
 from screener.screen import screen_deposit, screen_value
 
 try:
@@ -344,7 +344,8 @@ def screen_all() -> dict:
     val["in_top500"] = True if top500 is None else val["ticker"].isin(top500)
 
     # M2 §6.2/§6.3：價值買價 + verdict
-    val = add_value_verdict(val, per_hist, price_hist)
+    val = add_value_verdict(val, per_hist, price_hist,
+                            share_blocked=cash_reduction_blocked(q, tickers=val["ticker"]))
     # M2 §7.1/§7.3/§7.4：定存兩道新硬門檻 + 殖利率法買價 + verdict
     dep = add_deposit_verdict(dep, raw_close_hist, price_hist, per_hist, div)
 

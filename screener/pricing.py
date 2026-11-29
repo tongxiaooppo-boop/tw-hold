@@ -93,13 +93,53 @@ def _buy_range(lower: pd.Series, upper: pd.Series) -> pd.DataFrame:
                         index=lower.index)
 
 
+CASH_REDUCTION_VERDICT = "資料不足（現金減資後股數基準不一致）"
+
+
+def cash_reduction_blocked(q: pd.DataFrame, asof: pd.Timestamp | None = None,
+                           tickers=None) -> set[str]:
+    """現金減資（cap_reduction 且 m=None）後、還沒有涵蓋事件那一季財報的股票。
+
+    規則與估值卡 `screener.detect.share_checks` 第 2 點相同：事件日 ≤ asof，
+    q 沒有任何 period_end ≥ 事件所在曆季季末且 eps 有限的列 → 擋。這段期間 TTM EPS
+    是減資前股數、股價是減資後股數，PE 會偏高（2026-11-29 體檢 #6：1808 程式 PE 7.51
+    vs 交易所 5.92）。事件表讀不到（EventsUnavailable）回空集合——價值清單沿用原行為，
+    不因事件表壞掉整批變資料不足（估值卡那邊另有 stop）。
+    """
+    from reference import share_basis as sb
+    asof = pd.Timestamp(asof or pd.Timestamp.now()).normalize()
+    qq = q[["ticker", "period_end", "eps"]].copy()
+    qq["period_end"] = pd.to_datetime(qq["period_end"])
+    last_eps = (qq[np.isfinite(pd.to_numeric(qq["eps"], errors="coerce"))]
+                .groupby(qq["ticker"].astype(str))["period_end"].max())
+    out: set[str] = set()
+    for tk in (tickers if tickers is not None else last_eps.index):
+        tk = str(tk)
+        try:
+            evs = sb.events(tk)
+        except sb.EventsUnavailable:
+            return set()
+        last = last_eps.get(tk)
+        for e in evs:
+            if e.get("type") != "cap_reduction" or e.get("m") is not None or e["date"] > asof:
+                continue
+            qe = e["date"].to_period("Q").end_time.normalize()
+            if last is None or pd.isna(last) or last < qe:
+                out.add(tk)
+                break
+    return out
+
+
 def add_value_verdict(val: pd.DataFrame, per_hist: pd.DataFrame | None,
                       price_hist: pd.DataFrame | None,
-                      asof: pd.Timestamp | None = None) -> pd.DataFrame:
+                      asof: pd.Timestamp | None = None,
+                      share_blocked: set[str] | None = None) -> pd.DataFrame:
     """在 `screen_value()` 的結果上加：便宜門檻 / 估值上緣 / 空間 % / 循環高峰旗標 /
     verdict / 買入區間（PRD §6.2、§6.3）。
 
     缺 per_hist（P30/P70 算不出）→ verdict 退化為「資料不足」、不吐買價。
+    `share_blocked`（`cash_reduction_blocked` 的結果）內的股票：便宜門檻／估值上緣／空間
+    清成 NaN、verdict＝CASH_REDUCTION_VERDICT（與估值卡「不給價」一致）。
     """
     asof = pd.Timestamp(asof or pd.Timestamp.now()).normalize()
     d = val.copy()
@@ -140,11 +180,14 @@ def add_value_verdict(val: pd.DataFrame, per_hist: pd.DataFrame | None,
     d["valuation_ceiling"] = d["ttm_eps"] * d["pe_p70"]
     d["upside_pct"] = d["valuation_ceiling"] / d["close"] - 1.0
     d["cyclical_peak_flag"] = (d["ttm_eps"] / d["normalized_eps"]) > CYCLICAL_PEAK_RATIO
+    blocked = tk.isin(share_blocked or set())
+    d.loc[blocked, ["cheap_threshold", "valuation_ceiling", "upside_pct"]] = np.nan
 
     # §6.3 verdict（由上往下，先命中先算）——估值上緣不進 verdict
     has_gate = d["cheap_threshold"].notna()
     verdict = pd.Series(np.nan, index=d.index, dtype="object")
     verdict = verdict.where(d["passes"], "不推薦（品質）")           # reject_reason 已載明細因
+    verdict = verdict.mask(verdict.isna() & blocked, CASH_REDUCTION_VERDICT)
     verdict = verdict.mask(verdict.isna() & ~has_gate, "資料不足（本益比分位算不出）")
     verdict = verdict.mask(verdict.isna() & d["eps_basis_suspect"],
                            "資料不足（EPS 基準存疑）")
