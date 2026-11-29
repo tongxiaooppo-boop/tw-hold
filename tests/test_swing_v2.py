@@ -347,3 +347,12 @@ def test_main_missing_input_keeps_old_json(tmp_path, monkeypatch):
     monkeypatch.setattr(build_swing_v2, "OUT", out)
     assert build_swing_v2.main(["--selfhost-dir", str(tmp_path / "missing")]) == 0
     assert out.read_text(encoding="utf-8") == '{"old": 1}'
+
+
+def test_idx_ret_open_uses_first_trading_day_open():
+    """2026-11-29：0050 今年報酬改用當年第一個交易日開盤（同 ETF 頁），不是去年最後收盤。"""
+    import build_swing_v2 as b
+    idx = pd.DataFrame({"date": pd.to_datetime(["2025-12-31", "2026-01-02", "2026-01-05"]),
+                        "open": [90.0, 100.0, 101.0], "close": [95.0, 102.0, 110.0]})
+    assert b._idx_ret_open(idx, 2026, "2026-01-05") == pytest.approx(0.10)
+    assert b._idx_ret_open(idx, 2027, "2027-01-05") is None

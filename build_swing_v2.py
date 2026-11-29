@@ -43,7 +43,7 @@
   ]
 }
 n_trades＝今年進場筆數（含持有中），與回測 yearly_N5.json 的 n 同定義（entry_date 在該年）。
-ret_0050＝0050 含息 asof 收盤 / 去年最後一個交易日收盤 − 1（prev_year 同理）。
+ret_0050＝0050 含息 end 收盤 / 該年第一個交易日開盤 − 1（2026-11-29 改，同 ETF 頁「年初買一萬」；策略也是 1/1 空手、開盤才買）。
 mdd＝nav / nav.cummax() − 1 的最小值。
 reason 中文對照放 app，這裡存原碼（'ma20'、'stop'、'ma100'、'rank'、'max_hold'、'delist'）。
 """
@@ -79,13 +79,13 @@ def _date(t) -> str:
     return pd.Timestamp(t).strftime("%Y-%m-%d")
 
 
-def _idx_ret(idx_close: pd.Series, end, prev_end):
-    """0050 含息：end 當天（或之前最近）收盤 / prev_end 當天（或之前最近）收盤 − 1；沒有 prev 資料回 None。"""
-    a = idx_close.loc[:pd.Timestamp(end)]
-    b = idx_close.loc[:pd.Timestamp(prev_end)]
-    if a.empty or b.empty:
+def _idx_ret_open(idx: pd.DataFrame, year: int, end):
+    """0050 含息：end 當天（或之前最近）收盤 / year 第一個交易日開盤 − 1；缺資料回 None。"""
+    d = idx.set_index("date").sort_index()
+    yr = d.loc[pd.Timestamp(f"{year}-01-01"):pd.Timestamp(end)]
+    if yr.empty or not pd.notna(yr["open"].iloc[0]) or yr["open"].iloc[0] <= 0:
         return None
-    return _num(a.iloc[-1] / b.iloc[-1] - 1, 6)
+    return _num(yr["close"].iloc[-1] / yr["open"].iloc[0] - 1, 6)
 
 
 def _mdd(nav: pd.Series):
@@ -131,7 +131,7 @@ def build(bundle_dir: Path | None = None, selfhost_dir: Path | None = None,
                        keep_open=True, **S.RUN_KW)
         nav = r.nav
         ytd = {"year": year, "ret": _num(nav.iloc[-1] / cap - 1, 6) if len(nav) else None,
-               "ret_0050": _idx_ret(idx_close, asof, f"{year - 1}-12-31"),
+               "ret_0050": _idx_ret_open(idx, year, asof),
                "mdd": _mdd(nav), "n_trades": len(r.trades) + len(r.open_positions),
                "nav": [[_date(d), int(round(v))] for d, v in nav.items()]}
 
@@ -142,7 +142,7 @@ def build(bundle_dir: Path | None = None, selfhost_dir: Path | None = None,
                             end=f"{year - 1}-12-31", keep_open=False, **S.RUN_KW)
             if len(rp.nav):
                 prev_year = {"year": year - 1, "ret": _num(rp.nav.iloc[-1] / cap - 1, 6),
-                             "ret_0050": _idx_ret(idx_close, f"{year - 1}-12-31", f"{year - 2}-12-31"),
+                             "ret_0050": _idx_ret_open(idx, year - 1, f"{year - 1}-12-31"),
                              "mdd": _mdd(rp.nav), "n_trades": len(rp.trades)}
 
         buys = [{"ticker": t, "name": name(t), "signal_date": _date(sd), "amount": int(round(a))}

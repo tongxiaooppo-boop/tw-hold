@@ -182,6 +182,10 @@ def _diff(ret, r50) -> str:
     return f"{(ret - r50) * 100:+.1f} 點" if _num(ret) and _num(r50) else "—"
 
 
+#: 今年 vs 0050 表下方註腳（0050 口徑與 ETF 頁「年初買一萬」相同）
+YEAR_NOTE = "0050＝含息、當年第一個交易日開盤買進（同 ETF 頁）；策略也是 1/1 空手、開盤才開始買。"
+
+
 def year_rows(s: dict) -> list[dict]:
     """欄：期間、策略、0050、差、最大回撤、筆數。"""
     rows = []
@@ -285,6 +289,7 @@ def _block(st, s: dict, meta: dict, asof, ref: bool) -> None:
     if ref and s.get("key") in REF_NOTE:
         st.caption(REF_NOTE[s["key"]])
     _table(st, year_rows(s))
+    st.caption(YEAR_NOTE)
     bear = ((meta.get("filter") or {}).get("bear")) is True
     buy, sell = next_open_rows(s)
     st.markdown("**明天開盤要買**")
