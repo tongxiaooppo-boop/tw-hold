@@ -87,20 +87,55 @@ def card_inputs(code: str, asof: pd.Timestamp, cls: dict | None, derived: Path =
         bundle = bundle_data
     if not hasattr(bundle, "read"):
         bundle = _AppBundle(bundle)
+    succ = _successor_reader(bundle, code)
     q = quarterly(*(bundle.read(name, code) for name in ("income", "balance", "cashflow")))
-    px = bundle.read("prices_raw_close", code).copy()
+    q = succ.quarterly_panel(q)
+    px = succ.splice("prices_raw_close", bundle.read("prices_raw_close", code), "date", ("close",)).copy()
     px["date"] = pd.to_datetime(px["date"])
     px = px.loc[px["date"] <= asof, ["date", "close"]].sort_values("date").reset_index(drop=True)
     try:
-        per = bundle.read("per", code)
+        per = succ.splice("per", bundle.read("per", code), "date", ())
         exch = px.merge(per[["date", "pbr"]].assign(date=lambda d: pd.to_datetime(d.date)), on="date")
     except (OSError, KeyError, ValueError):
         exch = None
-    return dict(qf=q, rev=merge_mops_revenue(bundle.read("revenue", code), code, asof), px=px, cls=cls,
+    return dict(qf=q, rev=merge_mops_revenue(succ.splice("revenue", bundle.read("revenue", code), "month", ()), code, asof), px=px, cls=cls,
                 exch=exch,
                 mh=load_mh(code, derived), rev_hist=load_rev_hist(code, derived),
                 industry_pe=load_industry_pe(derived), asof=asof,
                 basic=bundle.company_basic(code) if hasattr(bundle, "company_basic") else None)
+
+
+class _successor_reader:
+    """前身接續（reference/successors）：新代號第一筆資料之前的列用前身補上；前身讀不到就照舊。"""
+
+    def __init__(self, bundle, code):
+        from reference import successors
+        self.bundle, self.code, self.sc = bundle, code, successors
+        self.s = successors.predecessor(code)
+
+    def splice(self, name, new, key, per_share):
+        if self.s is None:
+            return new
+        try:
+            old = self.bundle.read(name, self.s.old)
+        except (OSError, KeyError, ValueError):
+            return new
+        if old is None or old.empty:
+            return new
+        return self.sc.splice(new, old, key, per_share, self.s.ratio, self.code)
+
+    def quarterly_panel(self, q_new):
+        """財報先各自合併成季面板再接（與 load_quarterly 一致，不逐表接）。"""
+        if self.s is None:
+            return q_new
+        try:
+            q_old = quarterly(*(self.bundle.read(n, self.s.old) for n in ("income", "balance", "cashflow")))
+        except (OSError, KeyError, ValueError):
+            return q_new
+        if q_old.empty:
+            return q_new
+        return self.sc.splice(q_new, q_old, "period_end", self.sc.PER_SHARE_COLS + ("eps_raw",),
+                              self.s.ratio, self.code)
 
 
 def merge_mops_revenue(rev: pd.DataFrame, code: str, asof: pd.Timestamp,

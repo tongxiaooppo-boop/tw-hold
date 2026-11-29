@@ -54,6 +54,7 @@ import pandas as pd
 from reference import corporate_actions as ca
 from reference import loader
 from reference import share_basis as sb
+from reference import successors
 from screener import eps_windows as ew
 from screener import multiples_self as ms
 
@@ -67,19 +68,21 @@ def _load_closes(asof, upstream: Path) -> pd.DataFrame:
     else:
         print("⚠️ 沒有 monthly_raw_close，原始收盤只從 prices_raw_close 起", flush=True)
     frames.append(pd.read_parquet(upstream / "prices_raw_close.parquet", columns=columns))
-    return ms.monthly_closes(pd.concat(frames, ignore_index=True), pd.Timestamp(asof))
+    raw = successors.apply_panel(pd.concat(frames, ignore_index=True), "date", ("close",))
+    return ms.monthly_closes(raw, pd.Timestamp(asof))
 
 
 def _init_worker(asof: str, tickers: list[str]) -> None:
     global _DATA
     sb.events("")
     wanted = set(tickers)
-    q = ca.adjust_eps(loader.load_quarterly(live=True))
+    q = ca.adjust_eps(loader.load_quarterly(live=True))   # load_quarterly 內已接前身（successors）
     q["ticker"] = q["ticker"].astype(str)
     q = q[q["ticker"].isin(wanted)]
     rev = pd.read_parquet("data/upstream/revenue.parquet", columns=["ticker", "month", "revenue"])
     rev["ticker"] = rev["ticker"].astype(str)
     rev = rev[rev["ticker"].isin(wanted)].copy()
+    rev = successors.apply_panel(rev, "month", ())
     rev["month"] = pd.to_datetime(rev["month"])
     closes = _load_closes(pd.Timestamp(asof), Path("data/upstream"))
     closes = closes[closes["ticker"].isin(wanted)]
@@ -92,9 +95,11 @@ def _init_worker(asof: str, tickers: list[str]) -> None:
         per = pd.DataFrame(columns=["ticker", "date", "per", "pbr"])
     per["ticker"] = per["ticker"].astype(str)
     per["date"] = pd.to_datetime(per["date"])
+    per = successors.apply_panel(per, "date", ())
     raw = pd.read_parquet("data/upstream/prices_raw_close.parquet", columns=["ticker", "date", "close"])
     raw["ticker"] = raw.ticker.astype(str).str.split(".").str[0]
     raw["date"] = pd.to_datetime(raw.date)
+    raw = successors.apply_panel(raw, "date", ("close",))
     per = per.merge(raw, on=["ticker", "date"], how="left")
     basic_path = Path("data/upstream/company_basic.parquet")
     basics = {}

@@ -332,6 +332,8 @@ def main(argv: list[str] | None = None) -> int:
     quarterly = load_quarterly()
     quarterly = adjust_eps(quarterly)
     monthly = pd.read_parquet(REVENUE)
+    from reference import successors
+    monthly = successors.apply_panel(monthly, "month", ())
     universe = pd.read_parquet(UNIVERSE)
     if args.if_new_quarter:
         cur, fresh = None, None

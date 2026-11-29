@@ -100,7 +100,17 @@ def test_predecessor_lookup():
 
 
 def test_load_quarterly_3718_real():
-    raise NotImplementedError
+    from reference import loader
+    try:
+        q = loader.load_quarterly(live=True)
+    except (OSError, FileNotFoundError, ValueError, KeyError):
+        pytest.skip("本機 data/upstream 讀不到 income／balance／cashflow")
+    q = q[q["ticker"].astype(str).str.split(".").str[0] == "3718"].sort_values("period_end")
+    if q.empty:
+        pytest.skip("本機沒有 3718 財報")
+    last4 = q.tail(4)
+    assert [str(p) for p in last4["period_end"].dt.to_period("Q")] == ["2025Q4", "2026Q1", "2026Q2", "2026Q3"]
+    assert last4["eps"].sum() == pytest.approx(0.04, abs=1e-6)
 
 
 def test_holdco_pending_before_deadline():

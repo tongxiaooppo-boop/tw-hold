@@ -134,6 +134,8 @@ def load_quarterly(live: bool = False) -> pd.DataFrame:
     Q4 隔年 3/31），不會用到當時還沒公布的財報。
     """
     q = merge_statements(_read("income"), _read("balance"), _read("cashflow"))
+    from reference import successors
+    q = successors.apply_panel(q, "period_end", ("eps",))
     if live:
         q["disclosure_date"] = q["period_end"] + pd.Timedelta(days=1)
     else:
