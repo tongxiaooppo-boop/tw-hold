@@ -266,6 +266,10 @@ def build_card(qf: pd.DataFrame | None, rev: pd.DataFrame | None, px: pd.DataFra
     construction = "construction" in ((cls.get("metrics") or {}).get("special_triggers") or [])
     windows = ew.windows(q, monthly, asof, live=True, financial=financial)
     checks = dt.data_checks(q, monthly, windows, cls, asof, financial=financial, construction=construction)
+    if financial:
+        pending = dt.holdco_pending(str(cls.get("ticker") or ""), q, asof)
+        if pending:
+            checks.append(pending)
     checks += dt.share_checks(str(cls.get("ticker") or ""), q, asof, basic=basic)
     checks += dt.estimate_checks(q, monthly, windows)
     status = dt.summarize(checks)

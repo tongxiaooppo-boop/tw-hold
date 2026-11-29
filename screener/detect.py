@@ -23,6 +23,8 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from reference import corporate_actions as ca
+
 
 def _finite(x) -> bool:
     return x is not None and bool(np.isfinite(x))
@@ -155,7 +157,25 @@ def holdco_pending(ticker: str, q: pd.DataFrame, asof: pd.Timestamp) -> Check | 
     - asof ＞ ca.holdco_deadline(N)：why＝f"{N} 財報已過法定期限 {M}/{D} 還沒進來，目前用到 {P}"
     - N、P 寫成 "2026Q3" 格式；q 空或沒有 eps 有限值 → None。
     呼叫端：val_card.build_card 在 financial 時把非 None 結果接在 data_checks 後面。"""
-    raise NotImplementedError
+    if str(ticker).split(".")[0] not in ca.HOLDCO or q is None or q.empty or "eps" not in q.columns:
+        return None
+    d = q[np.isfinite(pd.to_numeric(q["eps"], errors="coerce"))]
+    if d.empty:
+        return None
+    p_end = pd.to_datetime(d["period_end"]).max()
+    p = p_end.to_period("Q")
+    n = p + 1
+    n_end = n.end_time.normalize()
+    asof = pd.Timestamp(asof)
+    if asof < ca.report_deadline(n_end):
+        return None
+    hd = ca.holdco_deadline(n_end)
+    md = f"{hd.month}/{hd.day}"
+    if asof <= hd:
+        why = f"{n} 財報法定期限 {md}，目前用到 {p}"
+    else:
+        why = f"{n} 財報已過法定期限 {md} 還沒進來，目前用到 {p}"
+    return Check("data", "財報未到", "warn", None, why)
 
 
 def quarter_sanity(q: pd.DataFrame, n: int = 8, construction: bool = False) -> Check:

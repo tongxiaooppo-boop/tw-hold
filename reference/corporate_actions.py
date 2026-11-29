@@ -326,7 +326,9 @@ _HOLDCO_DEADLINE = {3: (5, 30), 6: (8, 31), 9: (11, 30), 12: (3, 31)}
 
 def holdco_deadline(period_end) -> pd.Timestamp:
     """金控版 report_deadline。"""
-    raise NotImplementedError
+    pe = pd.Timestamp(period_end)
+    mo, dd = _HOLDCO_DEADLINE.get(pe.month, (pe.month, 28))
+    return pd.Timestamp(pe.year + (1 if pe.month == 12 else 0), mo, dd)
 
 
 def _basis_switched_at(sh: np.ndarray, i: int, m: float):

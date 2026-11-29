@@ -113,13 +113,30 @@ def test_load_quarterly_3718_real():
     assert last4["eps"].sum() == pytest.approx(0.04, abs=1e-6)
 
 
+def _fq(*periods):
+    return pd.DataFrame({"ticker": "2881", "period_end": pd.to_datetime(list(periods)), "eps": 1.0})
+
+
+Q2 = ("2025-09-30", "2025-12-31", "2026-03-31", "2026-06-30")
+
+
 def test_holdco_pending_before_deadline():
-    raise NotImplementedError
+    from screener import detect as dt
+    c = dt.holdco_pending("2881", _fq(*Q2), pd.Timestamp("2026-11-29"))
+    assert c is not None and c.level == "warn" and c.name == "財報未到" and c.group == "data"
+    assert c.why == "2026Q3 財報法定期限 11/30，目前用到 2026Q2"
 
 
 def test_holdco_pending_after_deadline():
-    raise NotImplementedError
+    from screener import detect as dt
+    c = dt.holdco_pending("2881", _fq(*Q2), pd.Timestamp("2026-12-02"))
+    assert c is not None
+    assert c.why == "2026Q3 財報已過法定期限 11/30 還沒進來，目前用到 2026Q2"
 
 
 def test_holdco_pending_none():
-    raise NotImplementedError
+    from screener import detect as dt
+    assert dt.holdco_pending("2881", _fq(*Q2, "2026-09-30"), pd.Timestamp("2026-11-29")) is None
+    q = _fq(*Q2).assign(ticker="2801")
+    assert dt.holdco_pending("2801", q, pd.Timestamp("2026-11-29")) is None
+    assert dt.holdco_pending("2881", _fq(*Q2), pd.Timestamp("2026-11-10")) is None
