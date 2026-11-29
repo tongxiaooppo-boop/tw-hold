@@ -78,7 +78,12 @@ def bundle(tmp_path, monkeypatch):
     import build_lists
     importlib.reload(build_lists)
     monkeypatch.setattr(build_lists, "DERIVED", tmp_path / "derived")
-    return build_lists
+    yield build_lists
+    # 還原：不重載的話 loader 會一直指著已刪的 tmp 目錄，後面讀真資料的測試全被 skip（2026-11-29）
+    monkeypatch.undo()
+    importlib.reload(loader)
+    importlib.reload(build_factors)
+    importlib.reload(build_lists)
 
 
 def test_screen_all_無股價也能出兩清單(bundle):
