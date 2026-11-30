@@ -81,7 +81,7 @@ def test_build_pack_layout():
     assert not any(Path(k).name in sp.SKIP_V2 for k in r.files)
     m = json.loads(r.files["manifest.json"].decode("utf-8"))
     assert m == r.manifest
-    assert m["pack_version"] == "v1.3" and m["ticker"] == "2317"
+    assert m["pack_version"] == "v1.4" and m["ticker"] == "2317"
     assert m["generated_at_taipei"] == "2026-11-30 18:00:00 (台北)"
     assert m["industry_index"] == {"market": "twse", "name": "其他電子類指數"}
     cl = json.loads(r.files["analysis/checklist.json"].decode("utf-8"))
@@ -169,3 +169,49 @@ def test_build_pack_v13_layout():
     for k, lim in (("basis/chips.csv", 250), ("basis/per.csv", 250), ("basis/prices_adj.csv", 250), ("basis/margin.csv", 120), ("basis/revenue.csv", 60)):
         assert k in r.files and nrows(k) <= lim, k
     assert "ticker" not in pd.read_csv(io.BytesIO(r.files["analysis/multiples_hist.csv"])).columns
+
+
+_BRIEF_HEADS = ["## 資料截止", "## 價格與雷達估值", "## 機械基準（非雷達建議）", "## EPS 與倍數", "## 營收（近 13 個月）",
+                "## 獲利品質（近四季）", "## 雷達體檢", "## 籌碼（近 20 交易日）", "## 市場（近 1 個月）", "## 讀法"]
+
+
+@pytest.fixture(scope="module")
+def pack2317():
+    return sp.build_pack("2317", now=NOW, rule_version="abc1234")
+
+
+@pytest.mark.skipif(not HAS_BUNDLE, reason="本機沒有 bundle")
+def test_brief_sections_and_size(pack2317):
+    b = pack2317.files["brief.md"].decode("utf-8")
+    pos = [b.index(h) for h in _BRIEF_HEADS]
+    assert pos == sorted(pos) and b.count("\n## ") == 10
+    assert len(b) <= sp.BRIEF_MAX_CHARS
+    assert "本摘要是股市雷達規則產出，不是官方資料，也不是投資建議。" in b
+    assert any(f["file"] == "brief.md" and f["source"] == "build_brief" for f in pack2317.manifest["files"])
+
+
+@pytest.mark.skipif(not HAS_BUNDLE, reason="本機沒有 bundle")
+def test_brief_mechanical_base_2317(pack2317):
+    files = pack2317.files
+    eps = json.loads(files["analysis/val_card.json"].decode("utf-8"))["data"]["eps"]["fwd"]["eps"]
+    p50 = json.loads(files["analysis/multiples_summary.json"].decode("utf-8"))["data"]["pe_fwd"]["p50"]
+    x = f"{eps * p50:.1f}"
+    line = next(l for l in files["brief.md"].decode("utf-8").splitlines() if l.startswith("前瞻："))
+    assert f"= {x}" in line
+
+
+def test_brief_missing_files():
+    b = sp.build_brief({})
+    assert all(h in b for h in _BRIEF_HEADS) and "無資料" in b
+
+
+@pytest.mark.skipif(not HAS_BUNDLE, reason="本機沒有 bundle")
+def test_json_compact_and_rounded(pack2317):
+    import re
+    js = [k for k in pack2317.files if k.startswith("analysis/") and k.endswith(".json")]
+    assert js
+    for k in js:
+        assert '"\n ' not in pack2317.files[k].decode("utf-8"), k
+    txt = pack2317.files["basis/prices_adj.csv"].decode("utf-8")
+    for tok in re.findall(r"\d+\.(\d+)", txt):
+        assert len(tok) <= 4

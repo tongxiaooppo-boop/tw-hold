@@ -26,12 +26,13 @@ import pandas as pd
 
 _REPO = Path(__file__).resolve().parents[1]
 TPE = timezone(timedelta(hours=8))
-PACK_VERSION = "v1.3"
+PACK_VERSION = "v1.4"
 # v1.3 瘦身：只留最近 N 列（依日期排序後取尾）
 TRIM_ROWS = {"basis/prices_adj.csv": 250, "basis/per.csv": 250, "basis/chips.csv": 250, "basis/margin.csv": 120}
 REVENUE_MONTHS = 60     # basis/revenue.csv 只留最近 60 個月（依 month）
 SUMMARY_MONTHS = 60
 SUMMARY_MIN_N = 12
+BRIEF_MAX_CHARS = 6000
 MH_COLS = ["month", "date", "price_adj", "eps_ttm", "eps_fwd", "bvps", "pe", "pe_fwd", "pb",
            "valid_pe", "valid_pe_fwd", "valid_pb", "n_est_ttm", "n_est_fwd", "pe_exchange"]
 SPEC = "ai talk/t1/DECISION.md"
@@ -140,8 +141,25 @@ def _nl(s: str) -> bytes:
     return s.replace("\n", os.linesep).encode("utf-8")
 
 
+def _round_floats(o, nd: int = 4):
+    """遞迴把 obj 內所有 float round(nd)（整數、字串、bool、None 不動；NaN 照舊）。"""
+    if isinstance(o, float):
+        return round(o, nd)
+    if isinstance(o, dict):
+        return {k: _round_floats(v, nd) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [_round_floats(v, nd) for v in o]
+    return o
+
+
+def _compact(o) -> str:
+    return json.dumps(_round_floats(o), ensure_ascii=False, separators=(",", ":"), default=str)
+
+
 def _readme(code: str, now_tpe: str, qf_ok: bool) -> str:
     return f"""# {code} 股市雷達分析數據包（給 AI 讀的說明）
+
+先讀 `brief.md`（可直接貼進對話）；analysis／basis 是補充用的完整數據。
 
 產出時間：{now_tpe}。清單、欄位中文、單位、筆數、起訖日見 `manifest.json`（含公司基本資料 `company`）。
 
@@ -228,6 +246,10 @@ def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | Non
         return None, None
 
     def put(rel, df, source, cols_zh, date_col=None, note=""):
+        df = df.copy()
+        for c in df.columns:
+            if pd.api.types.is_float_dtype(df[c]):
+                df[c] = df[c].round(4)
         out[rel] = df.to_csv(index=False).encode("utf-8")      # pandas 已按平台換行（lineterminator＝os.linesep）
         a, b = dates_of(df, date_col)
         zh = {c: cols_zh.get(c, c) for c in df.columns}
@@ -247,7 +269,7 @@ def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | Non
 
     def jdump(rel, obj, rv, asof, rule_note, source):
         doc = {"rule_version": rv, "asof": asof, "rule_note": rule_note, "source": source, "data": obj}
-        out[rel] = _nl(json.dumps(doc, ensure_ascii=False, indent=1, default=str))
+        out[rel] = _nl(_compact(doc))
         n = len(obj) if isinstance(obj, list) else 1
         entries.append({"file": rel, "status": "ok", "rows": n, "start": None, "end": asof, "source": source,
                         "note": rule_note, "rule_version": rv})
@@ -515,7 +537,7 @@ def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | Non
                "source": "app/checklist.py short_checks／swing_checks／value_checks／deposit_checks＋summarize；輸入同多軌體檢頁（_stock_data 以 bundle_data 純函式重組、_factor_row、_active_flags）",
                **tracks}
         rel = "analysis/checklist.json"
-        out[rel] = _nl(json.dumps(doc, ensure_ascii=False, indent=1, default=str))
+        out[rel] = _nl(_compact(doc))
         entries.append({"file": rel, "status": "ok", "rows": sum(len(t["rows"]) for t in tracks.values()), "start": None, "end": asof_today,
                         "source": doc["source"], "note": doc["rule_note"], "rule_version": rule_ver})
     safe("analysis/checklist.json", checklist_file)
@@ -681,8 +703,263 @@ def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | Non
     out["manifest.json"] = mbytes
     qf_ok = any(f["file"] == "basis/qf.csv" and f["status"] == "ok" for f in entries)
     out["README.md"] = _nl(_readme(code, now_tpe, qf_ok))
+    try:      # brief.md 讀的是上面已產出的檔案（含 manifest），再把 brief 一列補進 manifest.files
+        btxt = build_brief(out)
+        out["brief.md"] = _nl(btxt)
+        entries.append({"file": "brief.md", "status": "ok", "rows": btxt.count("\n") + 1, "start": None, "end": None,
+                        "source": "build_brief", "note": "由本包其他檔機械組成的摘要，可直接貼進對話；不是官方資料"})
+        mbytes = _nl(json.dumps(manifest, ensure_ascii=False, indent=1))
+        out["manifest.json"] = mbytes
+    except Exception as e:  # noqa: BLE001
+        missing("brief.md", f"{type(e).__name__}: {e}", "build_brief")
+        mbytes = _nl(json.dumps(manifest, ensure_ascii=False, indent=1))
+        out["manifest.json"] = mbytes
     miss = [f["file"] for f in entries if f["status"] == "missing"]
     return PackResult(files=out, manifest=json.loads(mbytes.decode("utf-8")), missing=miss)
+
+
+_NODATA = "無資料"
+
+
+def build_brief(files: dict[str, bytes]) -> str:
+    """由 build_pack 已產出的檔案（rel path → bytes）組 brief.md 文字。只讀 files，不碰磁碟、不連網。
+    任何來源檔缺或欄位缺：該行寫「無資料（缺 <檔名>）」，不丟例外。數字一律取自檔案，不另算（機械基準與上漲空間除外）。"""
+    import math
+
+    def jd(name):
+        try:
+            return json.loads(files[name].decode("utf-8"))
+        except Exception:  # noqa: BLE001
+            return None
+
+    def jdata(name):
+        d = jd(name)
+        return d.get("data") if isinstance(d, dict) else None
+
+    def csv(name):
+        try:
+            return pd.read_csv(io.BytesIO(files[name]))
+        except Exception:  # noqa: BLE001
+            return None
+
+    def num(x):
+        try:
+            v = float(x)
+            return None if math.isnan(v) else v
+        except Exception:  # noqa: BLE001
+            return None
+
+    def row(label, fn, src):
+        try:
+            r = fn()
+            if r is None:
+                return f"{label}：{_NODATA}（缺 {src}）"
+            return f"{label}：{r}"
+        except Exception:  # noqa: BLE001
+            return f"{label}：{_NODATA}（缺 {src}）"
+
+    def f1(x):
+        return f"{x:.1f}"
+
+    def pct1(x):
+        return f"{x:+.1f}%"
+
+    mf = jd("manifest.json") or {}
+    comp = mf.get("company") if isinstance(mf.get("company"), dict) else {}
+    code = mf.get("ticker") or "—"
+    name = comp.get("name") or ""
+    vc = jdata("analysis/val_card.json")
+    pl = jdata("analysis/price_levels.json")
+    ms = jdata("analysis/multiples_summary.json")
+    sc = jdata("analysis/stock_class.json")
+    qf = csv("basis/qf.csv")
+    rev = csv("basis/revenue.csv")
+    chips = csv("basis/chips.csv")
+    margin = csv("basis/margin.csv")
+    price = num((vc or {}).get("price"))
+    industry = comp.get("industry") or (sc or {}).get("industry")
+    is_fin = None if not industry else ("金融" in str(industry))
+
+    L: list[str] = []
+    L.append(f"# {code} {name} 股市雷達摘要（brief v1）".replace("  ", " "))
+    L.append("本摘要是股市雷達規則產出，不是官方資料，也不是投資建議。")
+
+    # ---- 資料截止
+    L.append("\n## 資料截止")
+    dc = mf.get("data_cutoff") if isinstance(mf.get("data_cutoff"), dict) else {}
+    L.append(row("股價日", lambda: dc.get("prices"), "manifest.json"))
+    L.append(row("營收月", lambda: dc.get("revenue_month"), "manifest.json"))
+    L.append(row("財報季", lambda: dc.get("financials_quarter"), "manifest.json"))
+    L.append(row("數據包", lambda: f"{mf['pack_version']}，產出 {mf['generated_at_taipei']}", "manifest.json"))
+    kind = "金融業" if is_fin else ("非金融業" if is_fin is not None else "金融業與否" + _NODATA)
+    L.append(row("估值路徑", lambda: f"{vc['route']}（{kind}）", "val_card.json"))
+
+    # ---- 價格與雷達估值
+    L.append("\n## 價格與雷達估值")
+    L.append(row("現價", lambda: f"{f1(price)}（{vc['px_date']}）", "val_card.json"))
+
+    def pr3(key):
+        p = vc[key]
+        return f"便宜 {f1(p['cheap'])}／合理 {f1(p['fair'])}／偏貴 {f1(p['dear'])}（基準 {p.get('base_name')} {f1(p['base'])}）"
+    L.append(row("雷達合理價（近四季 EPS）", lambda: pr3("prices"), "val_card.json"))
+    L.append(row("雷達合理價（前瞻 EPS）", lambda: pr3("fwd_prices"), "val_card.json"))
+
+    def lv():
+        rk = pl["risk_levels"]
+        return (f"停損參考 {f1(rk['stop'])}；支撐 {f1(rk['sup_px'])}；壓力 {f1(rk['res_px'])}"
+                f"（基準日 {pl['base_date']}）")
+    L.append(row("價位", lv, "price_levels.json"))
+
+    # ---- 機械基準
+    L.append("\n## 機械基準（非雷達建議）")
+
+    def base_fwd():
+        fwd = vc["eps"]["fwd"]
+        qs = [q["q"] for q in fwd["quarters"]]
+        eps = float(fwd["eps"])
+        p50 = float(ms["pe_fwd"]["p50"])
+        x = eps * p50
+        return (f"前瞻 EPS {f1(eps)}（期間 {qs[0]}–{qs[-1]}，含估計 {fwd['n_est']} 季）"
+                f"× pe_fwd P50 {f1(p50)} = {f1(x)}，較現價 {pct1((x / price - 1) * 100)}")
+
+    def base_ttm():
+        ttm = vc["eps"]["ttm"]
+        eps = float(ttm["eps"])
+        p50 = float(ms["pe"]["p50"])
+        x = eps * p50
+        return f"近四季 EPS {f1(eps)} × pe P50 {f1(p50)} = {f1(x)}，較現價 {pct1((x / price - 1) * 100)}"
+    L.append(row("前瞻", base_fwd, "val_card.json、multiples_summary.json"))
+    L.append(row("近四季", base_ttm, "val_card.json、multiples_summary.json"))
+    L.append("評等門檻：≥+15% 買進、0～15% 中立、<0 減碼（由使用技能的 AI 判斷是否偏離此基準）")
+
+    # ---- EPS 與倍數
+    L.append("\n## EPS 與倍數")
+
+    def eps8():
+        t = qf.dropna(subset=["eps"]).tail(8)
+        if t.empty:
+            return None
+        parts = []
+        for _, r in t.iterrows():
+            d = pd.Timestamp(r["period_end"])
+            parts.append(f"{d.year}Q{(d.month - 1) // 3 + 1} {float(r['eps']):.2f}")
+        return "　".join(parts)
+    L.append(row("近 8 季單季 EPS", eps8, "qf.csv"))
+
+    def mult(k):
+        m = ms[k]
+        if m.get("p50") is None:
+            body = f"P25／P50／P75 {_NODATA}（n={m['n']}）"
+        else:
+            body = f"P25 {m['p25']}／P50 {m['p50']}／P75 {m['p75']}（n={m['n']}）"
+        return body + f"，窗口 {ms['start_month']}～{ms['end_month']}"
+    for k in ("pe", "pe_fwd", "pb"):
+        L.append(row(k, lambda k=k: mult(k), "multiples_summary.json"))
+
+    # ---- 營收
+    L.append("\n## 營收（近 13 個月）")
+
+    def revline():
+        r = rev.dropna(subset=["revenue"]).copy()
+        r["month"] = r["month"].astype(str)
+        m = dict(zip(r["month"], r["revenue"].astype(float)))
+        cells = []
+        for mo in sorted(m)[-13:]:
+            prev = str(int(mo[:4]) - 1) + mo[4:]
+            yoy = "—" if not m.get(prev) else f"{(m[mo] / m[prev] - 1) * 100:+.1f}%"
+            cells.append(f"{mo} {m[mo] / 1e8:.1f} 年增 {yoy}")
+        return "；".join(cells) if cells else None
+    L.append(row("月營收（億元）", revline, "revenue.csv"))
+
+    # ---- 獲利品質
+    L.append("\n## 獲利品質（近四季）")
+
+    def last_qf():
+        return qf.sort_values("period_end").iloc[-1]
+    if is_fin:
+        L.append("毛利率與自由現金流：金融業不適用")
+    else:
+        L.append(row("毛利率", lambda: f"{num(last_qf()['gross_margin']) * 100:.1f}%（{last_qf()['period_end']}）", "qf.csv"))
+    L.append(row("營益率", lambda: f"{num(last_qf()['ttm_op_income']) / num(last_qf()['ttm_revenue']) * 100:.1f}%（近四季營益／營收）", "qf.csv"))
+    L.append(row("ROE", lambda: f"{num(last_qf()['roe']) * 100:.1f}%", "qf.csv"))
+    if not is_fin:
+        L.append(row("自由現金流（億元）", lambda: f"{num(last_qf()['ttm_fcf']) / 1e8:.1f}", "qf.csv"))
+
+    # ---- 雷達體檢
+    L.append("\n## 雷達體檢")
+    ck = jd("analysis/checklist.json")
+    for key, lab in (("short", "短線"), ("swing", "波段"), ("value", "價值"), ("deposit", "定存")):
+        def tr(key=key):
+            t = ck[key]
+            c = t["counts"]
+            gap = [str(x) for x in (t.get("summary") or {}).get("缺口", [])]
+            gtxt = ("、".join(gap[:5]) + (f"…等 {len(gap)} 項" if len(gap) > 5 else "")) if gap else "無"
+            return f"成立 {c['成立']}／未達 {c['未達']}／無資料 {c['無資料']}；未達項目：{gtxt}"
+        L.append(row(lab, tr, "checklist.json"))
+
+    def fs():
+        d = jdata("analysis/fscore.json")
+        return f"{num(d['total_f_score']):g} 分（季別 {d['quarter']}）"
+    L.append(row("F-Score", fs, "fscore.json"))
+    L.append(row("企業分類", lambda: str(sc["display_type"]), "stock_class.json"))
+
+    def lists():
+        ls = jdata("analysis/list_status.json")
+        hit = []
+        for k, lab in (("value_list", "價值名單"), ("deposit_list", "定存名單")):
+            v = ls[k]
+            if v["holdings"]["in_list"]:
+                hit.append(f"{lab}（持股）")
+            elif v["candidates"]["likely_in"] or v["candidates"]["as_if_rebalanced_today"]:
+                hit.append(f"{lab}（候補）")
+        if ls["short_scan"]["in_list"]:
+            hit.append("短線掃描")
+        if any(p["in_list"] for p in ls["revenue_watch"]["periods"]):
+            hit.append("月營收成長")
+        if ls["value_rank"]["in_list"]:
+            hit.append("估值排行")
+        if ls["active_etf_flags"]["in_list"]:
+            hit.append("主動 ETF 旗標")
+        return "、".join(hit) if hit else "目前不在任何名單"
+    L.append(row("名單", lists, "list_status.json"))
+
+    # ---- 籌碼
+    L.append("\n## 籌碼（近 20 交易日）")
+
+    def chip():
+        t = chips.sort_values("date").tail(20)
+        return "；".join(f"{lab} {int(t[c].sum() / 1000):+d}" for c, lab in
+                        (("foreign_net", "外資"), ("trust_net", "投信"), ("dealer_net", "自營")))
+    L.append(row("累計買賣超（張）", chip, "chips.csv"))
+
+    def mar():
+        t = margin.sort_values("date")["margin_balance"].astype(float).dropna()
+        if len(t) < 21:
+            return None
+        return f"{int(t.iloc[-1])}（20 日變化 {int(t.iloc[-1] - t.iloc[-21]):+d}）"
+    L.append(row("融資餘額（張）", mar, "margin.csv"))
+
+    # ---- 市場
+    L.append("\n## 市場（近 1 個月）")
+
+    def mk():
+        d = jdata("analysis/market.json")
+        cells = [f"{r['name']} {r['close']:g} {r['chg_1m_pct']:+.1f}%" for g in ("index", "tw_market", "gauge", "stock") for r in d.get(g, [])]
+        if not cells:
+            return None
+        h = (len(cells) + 1) // 2
+        return "；".join(cells[:h]) + "\n" + "；".join(cells[h:])
+    L.append(row("行情", mk, "market.json"))
+
+    # ---- 讀法
+    L.append("\n## 讀法")
+    L.append("完整數據在同一包的 analysis/、basis/（補充時才需要）。")
+    L.append("各段數字的來源檔：價格與估值＝val_card、price_levels；倍數＝multiples_summary；EPS 與獲利＝qf；營收＝revenue；"
+             "體檢＝checklist、fscore、stock_class、list_status；籌碼＝chips、margin；市場＝market。")
+    txt = "\n".join(L) + "\n"
+    if len(txt) > BRIEF_MAX_CHARS:
+        txt = txt[:BRIEF_MAX_CHARS - 1] + "…"
+    return txt
 
 
 def multiples_summary(mh: pd.DataFrame, months: int = SUMMARY_MONTHS) -> dict:
