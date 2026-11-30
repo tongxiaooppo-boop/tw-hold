@@ -136,6 +136,42 @@ def content_checks(name: str, live: pd.DataFrame) -> tuple[list[str], list[str]]
     return errs, warns
 
 
+# ── D15／D16 公司行為事件值域與更正閘門（2026-11-30 框架 Opus；實作見 collab/to-sonnet-gate.md）──
+# 列數不減／日期不倒退（check_dataset）擋不到「同列數、值錯了」：因子一錯，還原價整段歷史跟著錯。
+CA_KEY = ["ticker", "date", "type", "source"]
+CA_REQUIRED = ["ticker", "date", "type", "factor", "source"]
+CA_VALID_TYPES = {"ex_div", "ex_rights", "ex_both", "cap_reduction", "par_change", "split", "reverse_split"}
+CA_FACTOR_RANGE = (0.01, 50.0)   # 開區間外＝擋；實作前用真資料量過，量到合法事件落在外面就停下回報
+CA_FORMULA_TOL = 1e-6            # factor 與 ref_price/prev_close 的相對誤差上限（兩者都有值時）
+CA_CHANGED_MAX = 20              # 單輪「同鍵 factor 改值」超過此數＝整批疑似壞掉，擋
+CA_LOST_MAX = 5                  # 單輪舊鍵消失（source != fm_reduction）超過此數，擋
+
+
+def corp_actions_checks(live: pd.DataFrame, base: pd.DataFrame | None) -> tuple[list[str], list[str]]:
+    """公司行為事件（corp_actions）值域與更正檢查。回傳 (errors, warnings)。
+
+    「新列」＝ live 有、base 沒有的鍵（CA_KEY）；「改值列」＝同鍵但 factor 差 > 1e-9，或一邊有限一邊非有限。
+    只有新列與改值列會被擋；base 就已存在且沒變的壞列只警告（歷史問題不擋每天的上傳）。
+    base 為 None／空 → live 全部當新列。
+
+    errors：
+      E1 缺 CA_REQUIRED 任一欄 → 一條錯誤後直接回傳（不做後續檢查）
+      E2 新列或改值列有任一：ticker 不是四碼數字、date 為 NaT、type 不在 CA_VALID_TYPES
+         （`ex_other:` 開頭不擋、改列 warning）、factor 非有限數或不在 CA_FACTOR_RANGE 開區間內、
+         prev_close 或 ref_price 有值但 ≤ 0。訊息含違反列數與前 3 筆 ticker/date/type。
+      E3 新列或改值列 prev_close、ref_price 都有值時 |factor − ref/prev| / (ref/prev) > CA_FORMULA_TOL
+      E4 改值列數 > CA_CHANGED_MAX
+      E5 base 有、live 沒有的鍵（只算 source != "fm_reduction"）數 > CA_LOST_MAX
+      E6 live 內同鍵重複
+    warnings：
+      W1 改值列 1..CA_CHANGED_MAX（列前 5 筆：ticker date type 舊→新）
+      W2 消失鍵 1..CA_LOST_MAX（source != fm_reduction）
+      W3 base 就存在、未改值、但違反 E2/E3 規則的列數（>0 才出）
+      W4 `ex_other:` 類型的新列數（>0 才出）
+    """
+    raise NotImplementedError
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", required=True)
