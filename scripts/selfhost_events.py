@@ -393,6 +393,10 @@ def fetch_fm_reduction(tickers: list[str], max_calls: int | None = None, wait_on
     每小時不超過 FM_HOURLY 次（含失敗的請求）。"""
     done = _load_done()
     rows = pd.read_parquet(FM_RED).to_dict("records") if FM_RED.exists() else []
+    out_red: set[str] = set()      # OUT 裡已有 fm_reduction 事件的檔（回空時要保住）
+    if OUT.exists():
+        o = pd.read_parquet(OUT, columns=["ticker", "source"])
+        out_red = set(o.loc[o["source"] == "fm_reduction", "ticker"].astype(str))
     # 重查某檔時，先丟掉該檔舊的減資列（以最新查詢為準）
     order = sorted(tickers, key=lambda t: (t in done, done.get(t, "")))
     todo = order[:max_calls] if max_calls else order
@@ -430,6 +434,12 @@ def fetch_fm_reduction(tickers: list[str], max_calls: int | None = None, wait_on
         if data is None:
             continue
         calls += 1
+        if not data:
+            old_n = sum(1 for r in rows if r["ticker"] == t)
+            if old_n or t in out_red:
+                # 空回應但原本有減資事件：保留舊列、不更新 done（build() 才不會刪掉 OUT 的 fm_reduction 列）
+                print(f"::warning::{t} 減資查詢回空、保留舊的 {old_n} 件", file=sys.stderr)
+                continue
         rows = [r for r in rows if r["ticker"] != t]
         for r in data:
             # 減資併現金增資時，恢復買賣當天實際適用的是 ExrightReferencePrice（與官方「除權參考價」同值）；

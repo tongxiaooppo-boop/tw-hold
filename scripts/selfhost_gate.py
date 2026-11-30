@@ -24,6 +24,7 @@ import json
 import sys
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -169,7 +170,98 @@ def corp_actions_checks(live: pd.DataFrame, base: pd.DataFrame | None) -> tuple[
       W3 base 就存在、未改值、但違反 E2/E3 規則的列數（>0 才出）
       W4 `ex_other:` 類型的新列數（>0 才出）
     """
-    raise NotImplementedError
+    errs: list[str] = []
+    warns: list[str] = []
+    missing = [c for c in CA_REQUIRED if c not in live.columns]
+    if missing:
+        return [f"corp_actions：缺欄 {'、'.join(missing)}"], warns
+    cols = CA_REQUIRED + [c for c in ("prev_close", "ref_price") if c in live.columns]
+
+    def _norm(df: pd.DataFrame) -> pd.DataFrame:
+        x = pd.DataFrame(index=df.index)
+        x["ticker"] = df["ticker"].astype(str)
+        x["date"] = pd.to_datetime(df["date"], errors="coerce")
+        x["type"] = df["type"].astype(str)
+        x["source"] = df["source"].astype(str)
+        x["factor"] = pd.to_numeric(df["factor"], errors="coerce")
+        for c in ("prev_close", "ref_price"):
+            x[c] = pd.to_numeric(df[c], errors="coerce") if c in df.columns else np.nan
+        return x
+
+    lv = _norm(live[cols])
+    if base is None or not len(base) or any(c not in base.columns for c in CA_REQUIRED):
+        bv = lv.iloc[0:0]
+    else:
+        bv = _norm(base[[c for c in cols if c in base.columns]])
+
+    dup = lv.duplicated(CA_KEY, keep=False)
+    if dup.any():
+        d = lv[dup].drop_duplicates(CA_KEY)
+        errs.append(f"E6 corp_actions：live 內同鍵重複 {int(dup.sum())} 列（{len(d)} 組）；前 3 筆 {_ca_head(d)}")
+
+    lu = lv.drop_duplicates(CA_KEY, keep="last").set_index(CA_KEY)
+    bu = bv.drop_duplicates(CA_KEY, keep="last").set_index(CA_KEY)
+    is_new = ~lu.index.isin(bu.index)
+    common = lu.index[~is_new]
+    lf = lu.loc[common, "factor"]
+    bf = bu.loc[common, "factor"]
+    lfin, bfin = np.isfinite(lf.to_numpy(float)), np.isfinite(bf.to_numpy(float))
+    diff = np.zeros(len(common), dtype=bool)
+    both = lfin & bfin
+    diff[both] = np.abs(lf.to_numpy(float)[both] - bf.to_numpy(float)[both]) > 1e-9
+    diff |= lfin != bfin
+    changed_idx = common[diff]
+    changed = pd.Series(False, index=lu.index)
+    changed.loc[changed_idx] = True
+    newrow = pd.Series(is_new, index=lu.index)
+
+    def _viol(x: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
+        f = x["factor"]
+        fin = np.isfinite(f.astype(float))
+        lo, hi = CA_FACTOR_RANGE
+        ex_other = x["type"].str.startswith("ex_other:")
+        e2 = (~x["ticker"].str.fullmatch(r"\d{4}") | x["date"].isna()
+              | (~x["type"].isin(CA_VALID_TYPES) & ~ex_other)
+              | ~fin | (fin & ~((f > lo) & (f < hi)))
+              | (x["prev_close"].notna() & (x["prev_close"] <= 0))
+              | (x["ref_price"].notna() & (x["ref_price"] <= 0)))
+        pc, rp = x["prev_close"], x["ref_price"]
+        ok = pc.notna() & rp.notna() & (pc > 0) & (rp > 0) & fin
+        exp = (rp / pc).where(ok)
+        e3 = ok & ((f - exp).abs() / exp > CA_FORMULA_TOL)
+        return e2.fillna(True), e3.fillna(False)
+
+    e2, e3 = _viol(lu.reset_index()) if len(lu) else (pd.Series(dtype=bool), pd.Series(dtype=bool))
+    e2.index = e3.index = lu.index
+    touched = newrow | changed
+    for code, m, what in (("E2", e2 & touched, "值域違規（ticker 非四碼／日期無效／type 不明／factor 超出範圍或非有限／價格≤0）"),
+                          ("E3", e3 & touched, "factor 與 ref_price/prev_close 不符")):
+        if m.any():
+            errs.append(f"{code} corp_actions：新列或改值列 {int(m.sum())} 列{what}；前 3 筆 {_ca_head(lu[m].reset_index())}")
+    nchg = int(changed.sum())
+    if nchg > CA_CHANGED_MAX:
+        errs.append(f"E4 corp_actions：同鍵 factor 改值 {nchg} 列 > {CA_CHANGED_MAX}（整批疑似壞掉）")
+    elif nchg:
+        items = [f"{k[0]} {pd.Timestamp(k[1]).date() if pd.notna(k[1]) else 'NaT'} {k[2]} {bu.at[k, 'factor']:.6g}→{lu.at[k, 'factor']:.6g}"
+                 for k in changed_idx[:5]]
+        warns.append(f"W1 corp_actions：同鍵 factor 改值 {nchg} 列（{'；'.join(items)}）")
+    lost = bu.index[~bu.index.isin(lu.index)]
+    lost = lost[[k[3] != "fm_reduction" for k in lost]] if len(lost) else lost
+    if len(lost) > CA_LOST_MAX:
+        errs.append(f"E5 corp_actions：舊鍵消失 {len(lost)} 個 > {CA_LOST_MAX}（source≠fm_reduction）；前 3 筆 {'；'.join(' '.join(str(v.date() if isinstance(v, pd.Timestamp) else v) for v in k) for k in lost[:3])}")
+    elif len(lost):
+        warns.append(f"W2 corp_actions：舊鍵消失 {len(lost)} 個（source≠fm_reduction）")
+    old_bad = int(((e2 | e3) & ~touched).sum())
+    if old_bad:
+        warns.append(f"W3 corp_actions：base 既有且未改值的違規列 {old_bad} 列（歷史問題，不擋）")
+    w4 = int((newrow & lu.reset_index()["type"].str.startswith("ex_other:").set_axis(lu.index)).sum())
+    if w4:
+        warns.append(f"W4 corp_actions：ex_other: 類型新列 {w4} 列")
+    return errs, warns
+
+
+def _ca_head(d: pd.DataFrame) -> str:
+    return "；".join(f"{r.ticker}/{r.date.date() if pd.notna(r.date) else 'NaT'}/{r.type}" for r in d.head(3).itertuples())
 
 
 def main(argv=None) -> int:
@@ -202,6 +294,10 @@ def main(argv=None) -> int:
         ce, cw = content_checks(name, live)
         errs += ce
         warns += cw
+        if name == "corp_actions":
+            ce, cw = corp_actions_checks(live, base)
+            errs += ce
+            warns += cw
         status["datasets"][name] = _summary(live, name in DAILY)
     status["gate_ok"] = not errs
     status["errors"] = errs
