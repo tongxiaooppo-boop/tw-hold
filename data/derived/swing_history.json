@@ -1,7 +1,19 @@
 {
-  "_asof": "2026-11-27",
-  "_pool": [],
+  "_asof": "2026-11-30",
+  "_pool": [
+    "6782",
+    "9933"
+  ],
   "_prev_pool": [],
   "_prev_tickers": {},
-  "tickers": {}
+  "tickers": {
+    "6782": {
+      "first_seen": "2026-11-30",
+      "streak_days": 1
+    },
+    "9933": {
+      "first_seen": "2026-11-30",
+      "streak_days": 1
+    }
+  }
 }
