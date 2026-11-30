@@ -1,34 +1,112 @@
-# 台股個股分析技能 B：補充（v3.7）
+---
+name: tw-stock-report-full
+description: 用「股市雷達」完整數據包 zip（內含 brief.md 與 analysis/）當數據，聯網找法人、法說、新聞、產業等數據以外的佐證，替還沒持有、要自己下單的投資人寫台股個股報告：兩劇本目標價、最高買價、失效價、4 季檢查點、排雷、敏感度、report.json。完整版，可單獨用，也可接在技能 A 的簡易版後面。
+version: v4.0（2026-12-01，決策 t3/DECISION.md）
+---
 
-前提：同一個對話已經照「技能 A」完成核心報告。本技能只追加，不重寫核心；§ 編號沿用技能 A。
+# 台股個股分析技能 B：完整版 v4.0
 
-## 5. 補充（同一個對話接著做；額外上限：搜尋 ≤15 次、開網頁 ≤10 篇）
-在核心之後追加以下段落，標題前加「補充」。**核心的評等與目標價只有在補充找到新證據時才可改**，改了要寫「由 X 改為 Y，因為 E??」。
-1. 法人再多找（最多 6 家，至少 1 家外資，若查得到）；近 30 天上修／下修家數；中位數只算有網址＋日期者。仍查不到就維持「無」。
-2. 讀 zip 的 `analysis/`（必要時 `basis/qf.csv`、`basis/revenue.csv`；其他 basis 檔有需要才開）找更多推論證據。
-3. **投資主軸** 2–3 點（論點＋證據＋最弱環節）。
-4. **三情境價**（樂觀／基準／悲觀）：各寫 EPS、倍數、改了什麼假設、成立條件；基準＝目標價；不給機率。淨值路線的股票寫每股淨值（BVPS）與 PB，`eps` 可填 null、`bvps` 必填；PE 路線 `bvps` 填 null。
-5. `report.json`（下方格式）；能產檔的環境再做投影片（Claude：單一自含 HTML，16:9 卡片；ChatGPT：.pptx），內容＝核心＋補充，不另寫新內容。
+**本版額度**：搜尋 ≤15 次、開網頁 ≤8 篇（每頁只讀和題目有關的段落）；接在技能 A 之後時，這是**連同簡易版的累計上限**（簡易版已用的要扣掉），`usage` 也填累計。額度是上限，不是要用完；用完就停，缺的寫進出處欄「查不到」。
+**輸入**：完整數據包 zip。先讀 `brief.md`；`analysis/` 選讀（`val_card.json`、`multiples_summary.json`、`eps_revision.json`、`price_levels.json`、`stock_class.json`）；`basis/qf.csv`、`basis/revenue.csv` 只在 brief 沒列出所需的季度或月份明細時才開，用來看趨勢；brief 已列的數字照用，不重算、不覆寫。不讀 `basis/` 的價格、籌碼長表（brief 已摘要）。
+**兩種用法**：
+- **新對話單獨用**：照下面全部規則從頭做，輸出簡易版 1–5 段＋完整版 6–12 段。
+- **接在技能 A 簡易版之後（同一個對話）**：已查到、已附網址的資料直接沿用，**不重查**；只補缺、加深。簡易版的數字只有找到新證據才改，改了寫「T 由 X 改為 Y，因為…」。輸出只寫 6–12 段；簡易版有數字被改的，把改後的那一段重寫一次。
 
-### report.json（補充才產；鍵名、順序固定；百分比 12.3＝12.3%）
+<!-- 共用規則開始（技能 A、B 相同，改一邊要同步） -->
+## 0. 分工與原則
+- **股市雷達＝數據**：brief 的股價、營收、財報、EPS、倍數分位、籌碼、分類直接採信，不重算、不另找同一個數字。**雷達合理價只是一個模型的意見，不是起點，也不是答案。**
+- **你＝找數據以外的佐證**：法人觀點、法說與公司指引、新聞、產業動態，回答讀者兩件事：**值多少（兩劇本）、在哪裡買（最高買價與失效價）**，以及之後每季看什麼來修正。
+- 讀者還沒持有，持有期 3–12 個月，自己決定買多少。**不寫評等**（買進／中立／減碼），不給機率、不給張數或部位比例。
+- **每筆網路資料都要有網址與日期**；只看到搜尋摘要、原文打不開的，可以用但標「轉述」。沒查到就寫查不到，不准憑印象補數字。
+- 風格：易讀就好。純 Markdown、簡單表格、白話短句；不用表情符號、色塊、花俏排版。數字帶單位與日期。表格 ≤4 欄、每格短句，放不下的說明寫在表下條列。報告直接寫在對話裡，不產 .md 檔。
+
+## 1. 蒐集
+1. **法人**：搜尋最多 2 次，2 次都沒有就寫「法人：無」、不再找（小型股常態，不扣信心）。每家要有券商名、日期、目標價、EPS 預估與年度、網址。**先去重**：同一份報告被多家媒體轉載只算一家；只寫「法人」「投顧」沒券商名的不列；超過 90 天的剔除；EPS 年度不同的換算到同一年度或分開寫。
+2. **法說／公司指引**：最近一次；原件讀不到就用媒體轉述（標「轉述」）。
+3. **近 30 天新聞或產業動態** 1–2 則。
+4. **事件型風險**（現增、可轉債、大股東申報轉讓、解禁、質押、處置）：搜尋時看到就記下來。專門查過且沒發現才可寫「未見」並附查了哪裡；沒專門查或額度不夠寫「未查」。
+
+## 2. 兩劇本目標價
+每個劇本寫：**價＝EPS（或每股淨值）× 倍數**，標 EPS 年度、倍數來源、前提、出處（法人轉述／公司指引／你的推算／雷達）。
+- **保守劇本 T**：倍數取 brief「EPS 與倍數」近 5 年分位的 **P25～P50 之間**（照估值路徑用 pe 或 pb），寫你取哪個、為什麼；配你判斷可持續的 EPS（或最新每股淨值）。景氣循環股用循環正常化的 EPS（扣一次性損益、不拿高峰季乘四）。只有 EPS 和淨值都無法判斷可持續值時，才用 brief「估值材料」（舊版標題為「機械基準」）的雷達合理價（中）當保守值備援，並寫明。
+- **樂觀劇本**：通常是法人或公司指引的劇本。直接沿用法人目標價時標「市場共識」，不是你的判斷。
+- **全部看多也要寫保守劇本**；沒有法人時，樂觀劇本由你依指引、營收趨勢自推，標「推算」。
+- **雷達和法人差很多時**（例如差 30% 以上）：不選邊、不平均。寫清楚兩個劇本各自要成立什麼，以及哪一個檢查點會分出勝負。
+- **低信心**：brief 有「⚠ EPS 不穩」、正處景氣高峰或低谷、虧損、業外占比大、或資料缺很多，就標「低信心」並說原因；虧損或業外多的改用淨值（PB）或寬區間。完全無法界定價值才不給目標價，並說明缺什麼。
+- **雷達走淨值路線的股票**（brief 估值路徑寫 PB）：劇本用每股淨值 × PB，EPS 只當輔助。
+- **籌碼與技術不進目標價**。例外：持股結構或流動性這類長期因素，可讓倍數取區間上緣或下緣，要寫依據；不准「法人買超所以加倍數」。
+
+## 3. 買入區間
+1. **失效價 S**＝下面兩個取**較低者**（台股會跳空、跌停，停損不一定成交在設定價）：
+   - 估值失效價：保守劇本的前提被否定時，這檔值多少＝受壓的 EPS（或每股淨值）× brief「估值材料」的**便宜倍數**。例：EPS 回到循環低谷 × 便宜 PE；淨值路線＝最新每股淨值（有虧損侵蝕就先扣）× 便宜 PB。寫算式。
+   - 交易退出價：brief「價位」的停損參考（或其下方的支撐），寫你用哪一個。
+2. **最高買價 P**＝(T＋2×S)÷3（報酬風險比 2：(T−P)÷(P−S)≥2）。先確認 T > S > 0；不成立或資料不足，寫「目前無法建立有效買點」並說原因。
+3. **現價位置**（依序判斷）：
+   - 現價 ≤ S：「已低於失效價，先重估」，不算買點。
+   - 有下面任一情況：「暫停進場」（目標價不改）：
+     - 近 20 日外資、投信**同步淨賣超**（brief 籌碼段，寫資料日期）：「暫停進場，等籌碼止穩」；解除條件＝之後的近 20 日資料，外資或投信任一轉為淨買超。
+     - 事件型紅旗未消化：現增或可轉債轉換、大股東出售或解禁、質押追繳、處置股；解除條件寫事件結束日或你要看的公告。
+   - S < 現價 ≤ P：「在買入區間內」。
+   - 現價 > P：「高於買入區間，等」。
+4. **分批**：進區間先買一部分（比例讀者自定），哪個檢查點達標再加碼。季報達標後照 §4 重算 T、S、P；達標不保證 S 上調，寫出重算後的新值。
+
+## 4. 檢查點（依季）
+每一列：**日期｜看什麼｜門檻｜沒達到→怎麼辦**。
+- 月營收是早期訊號（每月 10 日前公布）：門檻寫成「年增 ≥ X%」或「累計達保守劇本需要的 Y%」；沒達到只「暫停加碼」，T 不變。
+- 季報（本業：營收、毛利率、營益率；淨值路線加每股淨值、ROE）才重估：依估值路徑重算 EPS 或淨值與倍數，再重算 T、兩種失效價、S、P。沒達到的列要寫重估後的 T 與算式。法定期限：Q1 5/15、Q2 8/14、Q3 11/14、年報 3/31（金融保險業另有期限，查不到寫「依法定期限」）。
+- 業外、匯率只註記，不觸發改價。
+- 公司達標 ≠ 股價會在持有期內反映：寫催化劑大約在何時。
+
+## 5. 籌碼看什麼
+- 有資訊量：投信數週～數月累積流量、主動式 ETF 增減持、董監持股與質押。
+- 雜訊（不寫進結論）：單日買賣超、連買天數、短期融資券增減、日線 RSI／MACD。不要求「技術面確認才進場」。
+- 事件型籌碼風險（寫進風險段，註明影響 S 或區間）：現增／可轉債轉換、解禁與大股東出售、質押追繳、借券回補、指數權重調整、股東會前強制回補、減資造成線圖失真、高當沖比的流動性假象、處置股、日均成交額過低。
+
+## 禁止
+不寫評等、不給機率、不給張數或部位比例；匿名客戶不對應具名公司；產品營收占比不當市占率；金融業不寫毛利率、自由現金流；brief 的數字不另做表重述（只在推論裡引用）。
+<!-- 共用規則結束 -->
+
+## 6. 輸出：簡易版 1–5 段（單獨用時先寫；接在 A 之後依上面「兩種用法」）
+1. **結論**（4 欄表：截至／看多久｜保守目標價 T｜最高買價 P｜失效價 S；表下寫現價位置、暫停或下修條件；樂觀價不放這裡）
+2. **兩劇本**（價｜算式｜前提｜出處；表下一行和雷達合理價比較）
+3. **買入**（S 兩個算法取低、P 算式、首批與加碼條件）
+4. **檢查點**（最近 2 個：日期｜看什麼｜門檻｜沒達到→怎麼辦）
+5. **風險**（最大 2 條＋重大紅旗；寫「未見（查了哪裡）」或「未查」）
+
+## 7. 完整版加寫（6–12 段，標題前加「完整」）
+6. **現價隱含期待**：一行，只寫一個關鍵假設（例：淨值路線，每股淨值 37.5 元，現價 87.5 元隱含 PB＝87.5÷37.5＝2.33 倍；PE 路線則寫「現價隱含 PE＝現價÷EPS（年度）」）。
+7. **法人表**（去重後）：券商｜日期｜目標價｜EPS（年度）；表下寫共識與分歧（例：EPS 上修但目標價下修，因為…）、近 30 天上修／下修家數。最多 6 家，至少找 1 家外資（查得到的話）。沒有法人就寫「法人：無」並略過本段其他內容。
+8. **檢查點延長到 4 季**＋事件日曆（法說、解禁、除權息、股東會；日期不確定寫「約」與依據）。
+9. **排雷**：應收帳款、存貨、關係人交易、股本稀釋（現增、可轉債）、董監質押、流動性（日均成交額）。數據包沒有應收、存貨、關係人、質押明細，要查網路或財報原文，查不到寫「未查」；有疑慮的寫它對 S 或區間的影響。
+10. **估值敏感度**：EPS（或淨值）±一檔、倍數 ±一檔，各算一次 T 與 P，寫結論會不會翻轉（例：P 從高於現價變成低於現價）。
+11. **分批計畫**：首批在什麼價位或條件、第 2、3 批各綁哪個檢查點、哪個情況全部停止（比例讀者自定，不寫張數）。
+12. **report.json**：照下面格式，放在最後一個程式碼區塊。
+
+投影片：只有使用者另外下指令才做，內容＝本報告，不另寫新內容。
+
+### report.json（鍵名、順序固定；價格單位元、百分比 12.3＝12.3%；沒有值填 null，不准刪鍵）
 ```json
 {
-  "meta": {"ticker":"","name":"","skill_version":"v3.7","brief_cutoff":{"price_asof":"","revenue_month":"","financial_quarter":""},"web_cutoff":"","core_changed":false,"change_note":""},
-  "rating": {"rating":"買進|中立|減碼","near_threshold":false,"price":null,"target":null,"upside_pct":null,"thesis":"","base":{"route":"","base_value":null,"period":"","multiple":null,"price":null},"adjustments":[{"kind":"guidance|broker|normalize|multiple","evidence":"","change":"","pct":null,"calc":""}],"total_adj_pct":null,"low_confidence":false,"low_conf_reason":""},
-  "price_compare": {"radar_fair_low":null,"radar_fair_high":null,"stop":null,"consensus_low":null,"consensus_high":null,"consensus_median":null,"consensus_n":0,"gap_explained":""},
-  "brokers": [{"broker":"","foreign":false,"date":"","rating":"","target":null,"eps_est":null,"eps_year":"","change":"up|down|flat|new|null","thesis":"","url":"","in_median":true}],
-  "pillars": [{"point":"","evidence":[""],"weakest_link":""}],
-  "bull": [{"point":"","evidence":[""],"weakest_link":""}],
-  "bear": [{"point":"","evidence":[""],"weakest_link":""}],
-  "debate": "", "stance": "",
-  "change_conditions": [{"metric":"","current":null,"threshold":"","next_check":"","new_rating":""}],
-  "catalysts": [{"date":"","event":"","watch":""}],
-  "scenarios": {"bull":{"price":null,"eps":null,"bvps":null,"multiple":null,"changed":"","conditions":[""]},"base":{"price":null,"eps":null,"bvps":null,"multiple":null,"changed":"","conditions":[""]},"bear":{"price":null,"eps":null,"bvps":null,"multiple":null,"changed":"","conditions":[""]}},
+  "meta": {"ticker":"","name":"","skill_version":"v4.0","mode":"standalone|after_a","brief_cutoff":{"price_asof":"","revenue_month":"","financial_quarter":""},"web_cutoff":"","horizon_months":12,"low_confidence":false,"low_conf_reason":""},
+  "conclusion": {"price":null,"T":null,"P":null,"S":null,"position":"below_S|paused|in_range|above_range|no_buy_point","pause_reason":"","downgrade_trigger":""},
+  "scenarios": {
+    "conservative": {"price":null,"basis":"eps|bvps","base_value":null,"base_year":"","multiple":null,"multiple_source":"","premise":"","source":""},
+    "optimistic":   {"price":null,"basis":"eps|bvps","base_value":null,"base_year":"","multiple":null,"multiple_source":"","premise":"","source":"","is_consensus":false}
+  },
+  "radar_compare": {"radar_fair":null,"gap_note":""},
+  "stop": {"valuation_fail":null,"valuation_fail_calc":"","trade_exit":null,"trade_exit_source":"","S":null},
+  "entry": {"P_calc":"(T+2S)/3","first_batch":"","add_on":[{"checkpoint":"","new_S":null,"new_P":null}]},
+  "checkpoints": [{"date":"","watch":"","threshold":"","if_missed":"","new_T":null,"new_T_calc":"","status":"pending|met|missed|no_data"}],
+  "implied_expectation": "",
+  "brokers": [{"broker":"","foreign":false,"date":"","target":null,"eps_est":null,"eps_year":"","url":"","relayed":false}],
+  "broker_summary": {"n":0,"median_target":null,"up_30d":null,"down_30d":null,"consensus":"","disagreement":""},
+  "red_flags": [{"item":"","type":"structural|event","status":"found|not_found|not_checked","effect":"S|range|none","url":""}],
+  "sensitivity": [{"case":"","T":null,"P":null,"flips":false}],
   "risks": [{"exposure":"","trigger":"","lead_indicator":""}],
+  "events": [{"date":"","event":"","approx":false}],
   "sources": [{"id":"S01","claim":"","url":"","published":"","type":"official|management|broker|media","relayed":false}],
   "gaps": [""],
-  "usage": {"searches":0,"pages_opened":0},
-  "checklist": [{"item":"","result":"pass|fail"}]
+  "usage": {"searches":0,"pages_opened":0}
 }
 ```
-`checklist` 8 項：評等依 §2.4 可重算｜起點＝機械基準、每項調整有證據與算式｜偏離 >20% 有兩項獨立證據且合計 ≤±35%｜法人每筆有網址日期（沒有則寫無）｜改變條件至少 1 條是事件｜多空各 ≥2 點且有最弱環節｜無情境機率與部位建議｜雷達數字未另做表重述。
+`checkpoints.status`：「沒資料」（no_data）和「沒達到」（missed）要分開，不能混用。`up_30d`／`down_30d` 只有查過法人評等異動才填數字（含 0），沒查填 null。`position` 對應 §3.3：below_S＝現價 ≤ S、paused、in_range、above_range、no_buy_point＝T ≤ S 或資料不足。
