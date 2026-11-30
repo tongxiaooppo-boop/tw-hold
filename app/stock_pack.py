@@ -1,11 +1,11 @@
-"""個股「AI 數據包」組包（規格：d:/g/claude/ai talk/t1/DECISION.md v1.2；來源腳本 ai talk/tools/export_pack.py --v2）。
+"""個股「AI 數據包」組包（規格：d:/g/claude/ai talk/t1/DECISION.md v1.3；來源腳本 ai talk/tools/export_pack.py --v2）。
 
 【框架由 Opus 定（2026-11-30），實作者不得改介面／常數名／回傳型別】
 - app 個股查詢頁的「下載數據包」按鈕與本機 `ai talk/tools/export_pack.py` **共用這一支**，不准另寫第二套。
 - 純函式：不 import streamlit、不寫檔、不呼叫 git／gh／網路（網路只在 `ensure_derived`）。
-- 只輸出 v1.2（analysis/＋basis/），v1（raw/＋ours/）不再支援。
+- 只輸出 v1.3（analysis/＋basis/），v1（raw/＋ours/）不再支援。
 - 輸出內容必須與 export_pack.py --v2（2026-11-30 版，備份 `ai talk/tools/export_pack_legacy.py`）逐檔一致，
-  唯一允許的差異見 `KNOWN_DIFFS`。
+  唯一允許的差異見 `KNOWN_DIFFS`（v1.3 瘦身後與 legacy 不再逐檔一致，見 TRIM_ROWS 等）。
 
 Streamlit Cloud 只有 1GB RAM：讀 bundle 一律走 `bundle_data._read`／pyarrow filters，不整張讀大表
 （universe／company_basic 小表例外，照 export_pack 現況）。
@@ -26,7 +26,14 @@ import pandas as pd
 
 _REPO = Path(__file__).resolve().parents[1]
 TPE = timezone(timedelta(hours=8))
-PACK_VERSION = "v1.2"
+PACK_VERSION = "v1.3"
+# v1.3 瘦身：只留最近 N 列（依日期排序後取尾）
+TRIM_ROWS = {"basis/prices_adj.csv": 250, "basis/per.csv": 250, "basis/chips.csv": 250, "basis/margin.csv": 120}
+REVENUE_MONTHS = 60     # basis/revenue.csv 只留最近 60 個月（依 month）
+SUMMARY_MONTHS = 60
+SUMMARY_MIN_N = 12
+MH_COLS = ["month", "date", "price_adj", "eps_ttm", "eps_fwd", "bvps", "pe", "pe_fwd", "pb",
+           "valid_pe", "valid_pe_fwd", "valid_pb", "n_est_ttm", "n_est_fwd", "pe_exchange"]
 SPEC = "ai talk/t1/DECISION.md"
 DERIVED_RELEASE = "https://github.com/tongxiaooppo-boop/tw-hold/releases/download/derived-latest"
 DERIVED_PARQUETS = ("factors_value.parquet", "factors_deposit.parquet",
@@ -147,16 +154,16 @@ def _readme(code: str, now_tpe: str, qf_ok: bool) -> str:
 - `val_card.json`：估值卡（以近四季 EPS 與前瞻 EPS 乘歷史本益比的低／中／高價位區間、現價位置）；是推算，不是目標價。
 - `stock_class.json`：企業類型分類（一般／成長／景氣循環等）與理由。
 - `factors_value.json`、`factors_deposit.json`：價值／定存軌的因子與判定（單列，`period_end` 為建表所用財報季）。
-- `multiples_hist.json`：每月末倍數歷史（PE／PB 自家重算，`pe_exchange` 為交易所版）；`eps_revision.json`：前瞻 EPS 修正軌跡。
+- `multiples_hist.csv`：每月末倍數歷史（PE／PB 自家重算，`pe_exchange` 為交易所版；`valid_*` 為有效旗標，已排除 excluded 列）；`multiples_summary.json`：近 5 年月末倍數分位（p25／p50／p75，只用有效值，AI 報告定目標價倍數用 p50）；`eps_revision.json`：前瞻 EPS 修正軌跡。
 - 缺的分析檔在 manifest 以 `status: missing` 列出原因，沒有列出的就是都在。
 - `market.json`：市場氛圍。國際指數／指標／美股個股（取自 Yahoo Finance，股市雷達每日抓取）與台股大盤（目前為 0050 代理，非加權指數）的最後收盤、起訖日與近 1 個月（21 個交易日）漲跌%；各列 `to` 可能不同。
 - `manifest.stale`：本包資料落後提示。非空代表因子表財報季比 basis 最新財報舊，{README_STALE_NEW}；空陣列＝無落後。`manifest.industry_index` 為該股所屬產業指數名稱（對不到為 null）。
 
 ## 二、basis/ ——底稿（分析用到、外面拿不到或口徑不同的原始資料）
-`prices_adj`（本系統還原價）、`qf`（已拆單季、TTM、比率）、`per`、`revenue`、`chips`、`margin`、`peers`、`pcf`。
+`prices_adj`（本系統還原價，最近 250 交易日）、`qf`（已拆單季、TTM、比率）、`per`（最近 250 交易日）、`revenue`（最近 60 個月）、`chips`（最近 250 交易日）、`margin`（最近 120 交易日）、`peers`、`pcf`。
 1. **時間四種，不要混**：①交易日（價、PER、籌碼、融資券）；②營收所屬月（`revenue.csv` 的 `month`）；③財報季（`period_end`＝季末日）；④資料產出時間（上方，台北）。`revenue.csv` 的 `announced` 是**抓取日，不是公布日**。
 2. **單位**：法人買賣（`chips.csv`）是**股**；融資券（`margin.csv`）是**張**（1 張＝1000 股）；成交量是股；財報與營收金額是**元**；`qf.csv` 比率是比例（0.12＝12%）；`peers.csv` 的 `_pct` 欄與殖利率是百分比數字。
-3. **還原**：`prices_adj.csv` 是還原價（含除權息並補正分割／面額變更），適合算報酬均線；日線只有約 1,200 曆日（約 2023-08 起）。
+3. **還原**：`prices_adj.csv` 是還原價（含除權息並補正分割／面額變更），適合算報酬均線；日線只留最近 250 交易日（長期價格看 `multiples_hist` 的 `price_adj`）。
 4. **現金流**：官方原值是年初累計；{"`qf.csv` 已差分成單季並算好近四季（TTM）。`cash_carried=True` 表示該季現金流沿用前季。" if qf_ok else "本版未附 qf，請自行由三表差分。"}
 5. **金融業**的毛利率與自由現金流無意義；qf 計算未傳入金融股清單，金融股的 FCF 欄不可用。
 6. 財報與營收是官方 MOPS 值（經第三方鏡像取得）；`peers.csv` 同業由官方產業別＋市值前 5 機械挑選，不代表真正競品；`pcf.csv` 是主動式 ETF 每日持股快照中該股的列（私有快照）。
@@ -169,10 +176,10 @@ def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | Non
     """組一檔的數據包（不寫檔）。
 
     流程（順序與 export_pack.py --v2 相同，manifest.files 的順序也要一樣）：
-      1. basis/：prices_adj、per、chips、margin、revenue、qf、peers、macro_global、pcf
+      1. basis/：prices_adj、per、chips、margin、revenue、qf、peers、pcf
          （export_pack 的 company／prices_raw／monthly_raw_close／income／balance／cashflow／dividend 屬 SKIP_V2，不產）
       2. analysis/：stock_class、val_card、factors_value、factors_deposit、multiples_hist、eps_revision、
-         checklist、fscore、price_levels、list_status、market
+         checklist、fscore、price_levels、list_status、market（multiples_hist 為 CSV，另有 multiples_summary.json）
       3. manifest.json（pack_version、spec、ticker、generated_at_taipei、data_cutoff、company、industry_index、stale、files）
       4. README.md（export_pack 的 v2 版文字原樣）
     - 每一份用 export_pack 的 safe() 語意：例外 → manifest 記 status=missing＋原因，其他照做，整包不因單檔失敗而失敗。
@@ -257,16 +264,19 @@ def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | Non
         df = bd.prices(code, lookback_days=36500)
         if len(df):
             last_price["date"] = df["date"].max()
+        df = df.sort_values("date").tail(TRIM_ROWS["basis/prices_adj.csv"]).copy()
         df["date"] = df["date"].dt.strftime("%Y-%m-%d")
         put("basis/prices_adj.csv", df.drop(columns=["ticker"]), "bundle prices_adj.parquet（還原；經 corporate_actions.adjust_prices）",
-            {"date": "交易日", "open": "開（元，還原）", "high": "高（元，還原）", "low": "低（元，還原）", "close": "收（元，還原）", "volume": "成交量（股）"}, "date")
+            {"date": "交易日", "open": "開（元，還原）", "high": "高（元，還原）", "low": "低（元，還原）", "close": "收（元，還原）", "volume": "成交量（股）"}, "date",
+            f"只留最近 {TRIM_ROWS['basis/prices_adj.csv']} 列")
     safe("basis/prices_adj.csv", prices_adj)
 
     def per():
-        df = bd.per_history(code)
+        df = bd.per_history(code).sort_values("date").tail(TRIM_ROWS["basis/per.csv"]).copy()
         df["date"] = df["date"].dt.strftime("%Y-%m-%d")
         put("basis/per.csv", df.drop(columns=["ticker"]), "bundle per.parquet（交易所 PER/PBR/殖利率；經配股修正）",
-            {"date": "交易日", "per": "本益比（倍）", "pbr": "股價淨值比（倍）", "dividend_yield": "殖利率（%）"}, "date")
+            {"date": "交易日", "per": "本益比（倍）", "pbr": "股價淨值比（倍）", "dividend_yield": "殖利率（%）"}, "date",
+            f"只留最近 {TRIM_ROWS['basis/per.csv']} 列")
     safe("basis/per.csv", per)
 
     def chips():
@@ -274,19 +284,19 @@ def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | Non
         d = bd._read("chips.parquet", code, True, ["date", "ticker", "foreign_net", "trust_net", "dealer_net", "total_net"])
         d = fill_dealer(d)
         d["date"] = pd.to_datetime(d["date"]).dt.strftime("%Y-%m-%d")
-        d = d.drop(columns=["ticker"]).sort_values("date")
+        d = d.drop(columns=["ticker"]).sort_values("date").tail(TRIM_ROWS["basis/chips.csv"])
         put("basis/chips.csv", d, "bundle chips.parquet（證交所三大法人；上櫃自營空白由 fill_dealer 補）",
             {"date": "交易日", "foreign_net": "外資淨買賣（股）", "trust_net": "投信淨買賣（股）", "dealer_net": "自營商淨買賣（股）", "total_net": "三大法人合計（股）"}, "date",
-            "單位是股（app 畫圖才除以 1000 變張）")
+            f"單位是股（app 畫圖才除以 1000 變張）；只留最近 {TRIM_ROWS['basis/chips.csv']} 列")
     safe("basis/chips.csv", chips)
 
     def margin():
         d = bd._read("margin.parquet", code, True)
         d["date"] = pd.to_datetime(d["date"]).dt.strftime("%Y-%m-%d")
-        d = d.drop(columns=["ticker"]).sort_values("date")
+        d = d.drop(columns=["ticker"]).sort_values("date").tail(TRIM_ROWS["basis/margin.csv"])
         put("basis/margin.csv", d, "bundle margin.parquet", {"date": "交易日", "margin_balance": "融資餘額（張）", "margin_buy": "融資買進（張）",
             "margin_sell": "融資賣出（張）", "short_balance": "融券餘額（張）", "short_buy": "融券買進（張）", "short_sell": "融券賣出（張）"}, "date",
-            "本機自 2025-10-23 起")
+            f"本機自 2025-10-23 起；只留最近 {TRIM_ROWS['basis/margin.csv']} 列")
     safe("basis/margin.csv", margin)
 
     def revenue():
@@ -299,10 +309,10 @@ def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | Non
         if len(extra):
             extra = pd.DataFrame({"month": extra["month"].dt.strftime("%Y-%m"), "revenue": extra["revenue"], "announced": None, "source": "revenue_mops"})
             r = pd.concat([r, extra], ignore_index=True)
-        r = r.sort_values("month")
+        r = r.sort_values("month").tail(REVENUE_MONTHS)
         put("basis/revenue.csv", r, "bundle revenue.parquet（官方 MOPS，經第三方鏡像取得）＋ data/revenue_mops 補缺月",
             {"month": "營收所屬月 YYYY-MM", "revenue": "月營收（元）", "announced": "抓取日（不是公布日）", "source": "列來源"}, "month",
-            "announced 是抓取日，不是實際公布日")
+            f"announced 是抓取日，不是實際公布日；只留最近 {REVENUE_MONTHS} 個月")
     safe("basis/revenue.csv", revenue)
 
     QF_ZH = {"period_end": "財報季末日", "eps": "單季 EPS（元）", "ttm_eps": "近四季 EPS（元）", "ttm_revenue": "近四季營收（元）", "ttm_net_income": "近四季淨利（元）",
@@ -369,14 +379,6 @@ def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | Non
             "同業是依官方產業別＋市值機械挑選，不代表真正競品")
     safe("basis/peers.csv", peers)
 
-    def macro_global():
-        d = pd.read_parquet(REF / "global_macro.parquet")
-        if "date" in d.columns:
-            d["date"] = pd.to_datetime(d["date"]).dt.strftime("%Y-%m-%d")
-        put("basis/macro_global.csv", d, "data/reference/global_macro.parquet", {"symbol": "代號", "date": "日期", "close": "收盤（各自幣別／點數）"},
-            "date", "總經與大盤背景；inst_flow 單位未核")
-    safe("basis/macro_global.csv", macro_global)
-
     def pcf():
         idx = json.loads((PCF / "_index.json").read_text(encoding="utf-8"))["funds"]
         rows = []
@@ -438,7 +440,30 @@ def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | Non
             d["date"] = pd.to_datetime(d["date"]).dt.strftime("%Y-%m-%d")
         recs = json.loads(d.to_json(orient="records", force_ascii=False))
         jdump(f"analysis/{name}.json", recs, f"{name}（月度建表）", str(d["month"].max()), note, f"data/derived/{name}.parquet")
-    safe("analysis/multiples_hist.json", lambda: ours_parq("multiples_hist", "每月末倍數歷史：PE／PB 為自家用還原價與 TTM EPS 重算（pe_exchange 為交易所版）；eps_fwd 含 1–2 家預估，n_est 小＝不可靠"))
+    def multiples_hist_csv():
+        d = read_derived("multiples_hist")
+        if d.empty:
+            raise RuntimeError("無此股列")
+        if "excluded" in d.columns:
+            d = d[~d["excluded"].fillna(False).astype(bool)]
+        if "date" in d.columns:
+            d["date"] = pd.to_datetime(d["date"]).dt.strftime("%Y-%m-%d")
+        d = d[[c for c in MH_COLS if c in d.columns]].sort_values("month")
+        put("analysis/multiples_hist.csv", d, "data/derived/multiples_hist.parquet（月度建表）",
+            {"month": "月份", "date": "取價日", "price_adj": "還原價（元）", "eps_ttm": "近四季 EPS（元）", "eps_fwd": "前瞻 EPS（元）",
+             "bvps": "每股淨值（元）", "pe": "本益比（自家重算）", "pe_fwd": "前瞻本益比", "pb": "股價淨值比（自家重算）",
+             "valid_pe": "pe 是否有效", "valid_pe_fwd": "pe_fwd 是否有效", "valid_pb": "pb 是否有效",
+             "n_est_ttm": "TTM 預估家數", "n_est_fwd": "前瞻預估家數", "pe_exchange": "交易所版本益比"}, "month",
+            f"每月末倍數歷史：PE／PB 為自家用還原價與 TTM EPS 重算（pe_exchange 為交易所版）；eps_fwd 含 1–2 家預估，n_est 小＝不可靠；已排除 excluded 列；rule_version={rule_ver}")
+    safe("analysis/multiples_hist.csv", multiples_hist_csv)
+
+    def multiples_summary_json():
+        d = read_derived("multiples_hist")
+        if d.empty:
+            raise RuntimeError("無此股列")
+        jdump("analysis/multiples_summary.json", multiples_summary(d), rule_ver, str(d["month"].astype(str).max()),
+              "近 5 年月末倍數分位（只用有效值）；AI 報告定目標價倍數用 p50", "data/derived/multiples_hist.parquet")
+    safe("analysis/multiples_summary.json", multiples_summary_json)
     safe("analysis/eps_revision.json", lambda: ours_parq("eps_revision", "前瞻 EPS 隨月份的修正軌跡；n_est_q 為預估季數，event 標示滾動／異常"))
 
     # ---------------- 多軌體檢／F-Score／價位／名單狀態 ----------------
@@ -658,6 +683,34 @@ def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | Non
     out["README.md"] = _nl(_readme(code, now_tpe, qf_ok))
     miss = [f["file"] for f in entries if f["status"] == "missing"]
     return PackResult(files=out, manifest=json.loads(mbytes.decode("utf-8")), missing=miss)
+
+
+def multiples_summary(mh: pd.DataFrame, months: int = SUMMARY_MONTHS) -> dict:
+    """近 months 個月（以 mh.month 最大值往回含本月共 months 個月）有效值的倍數分位（純函式）。
+    有效：pe／pe_fwd／pb 各用 valid_pe／valid_pe_fwd／valid_pb==True，值非 NaN，excluded 非 True（欄不存在視為 False）。
+    分位 p25／p50／p75（pandas linear）四捨五入 2 位；n < SUMMARY_MIN_N 時三者為 None、n 照填。"""
+    m = pd.PeriodIndex(mh["month"].astype(str), freq="M")
+    end = m.max()
+    start = end - (months - 1)
+    inwin = (m >= start) & (m <= end)
+    if "excluded" in mh.columns:
+        not_excl = ~mh["excluded"].fillna(False).astype(bool).to_numpy()
+    else:
+        not_excl = True
+    res = {"window_months": months, "start_month": str(start), "end_month": str(end)}
+    for col, vcol in (("pe", "valid_pe"), ("pe_fwd", "valid_pe_fwd"), ("pb", "valid_pb")):
+        if col in mh.columns and vcol in mh.columns:
+            ok = inwin & not_excl & mh[vcol].fillna(False).astype(bool).to_numpy()
+            vals = pd.to_numeric(mh[col], errors="coerce")[ok].dropna()
+        else:
+            vals = pd.Series(dtype=float)
+        n = int(len(vals))
+        if n < SUMMARY_MIN_N:
+            res[col] = {"p25": None, "p50": None, "p75": None, "n": n}
+        else:
+            q = vals.quantile([0.25, 0.5, 0.75])
+            res[col] = {"p25": round(float(q.iloc[0]), 2), "p50": round(float(q.iloc[1]), 2), "p75": round(float(q.iloc[2]), 2), "n": n}
+    return res
 
 
 def stale_price(last_price_date, now: datetime) -> dict | None:

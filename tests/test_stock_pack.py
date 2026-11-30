@@ -9,6 +9,7 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from app import stock_pack as sp
@@ -80,7 +81,7 @@ def test_build_pack_layout():
     assert not any(Path(k).name in sp.SKIP_V2 for k in r.files)
     m = json.loads(r.files["manifest.json"].decode("utf-8"))
     assert m == r.manifest
-    assert m["pack_version"] == "v1.2" and m["ticker"] == "2317"
+    assert m["pack_version"] == "v1.3" and m["ticker"] == "2317"
     assert m["generated_at_taipei"] == "2026-11-30 18:00:00 (台北)"
     assert m["industry_index"] == {"market": "twse", "name": "其他電子類指數"}
     cl = json.loads(r.files["analysis/checklist.json"].decode("utf-8"))
@@ -122,3 +123,49 @@ def test_build_pack_no_streamlit_import():
                          cwd=str(REPO), timeout=300)
     assert out.returncode == 0, out.stderr[-500:]
     assert out.stdout.strip().splitlines()[-1] == "False"
+
+
+def _mh(n, **cols):
+    months = [str(p) for p in pd.period_range("2019-01", periods=n, freq="M")]
+    d = pd.DataFrame({"month": months})
+    for k, v in cols.items():
+        d[k] = v
+    return d
+
+
+def test_multiples_summary_basic():
+    d = _mh(60, pe=[float(i) for i in range(1, 61)], valid_pe=True)
+    r = sp.multiples_summary(d)
+    assert r["pe"]["p50"] == 30.5 and r["pe"]["n"] == 60
+    assert r["start_month"] == "2019-01" and r["end_month"] == "2023-12" and r["window_months"] == 60
+
+
+def test_multiples_summary_window_and_validity():
+    pe = [1000.0] * 12 + [float(i) for i in range(1, 61)]
+    valid = [True] * 72
+    for i in range(12, 17):
+        valid[i] = False
+    d = _mh(72, pe=pe, valid_pe=valid)
+    r = sp.multiples_summary(d)
+    assert r["pe"]["n"] == 55
+    assert r["pe"]["p75"] < 1000
+
+
+def test_multiples_summary_min_n():
+    d = _mh(60, pb=[1.0 + i for i in range(60)], valid_pb=[i < 5 for i in range(60)])
+    r = sp.multiples_summary(d)
+    assert r["pb"]["p50"] is None and r["pb"]["n"] == 5
+
+
+@pytest.mark.skipif(not HAS_BUNDLE, reason="本機沒有 bundle")
+def test_build_pack_v13_layout():
+    r = sp.build_pack("2317", now=NOW)
+    assert "basis/macro_global.csv" not in r.files
+    assert "analysis/multiples_hist.csv" in r.files and "analysis/multiples_summary.json" in r.files
+    assert "analysis/multiples_hist.json" not in r.files
+
+    def nrows(k):
+        return len(pd.read_csv(io.BytesIO(r.files[k])))
+    for k, lim in (("basis/chips.csv", 250), ("basis/per.csv", 250), ("basis/prices_adj.csv", 250), ("basis/margin.csv", 120), ("basis/revenue.csv", 60)):
+        assert k in r.files and nrows(k) <= lim, k
+    assert "ticker" not in pd.read_csv(io.BytesIO(r.files["analysis/multiples_hist.csv"])).columns
