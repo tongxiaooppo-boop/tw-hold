@@ -217,6 +217,7 @@ def test_preloaded_reader_matches_original(tmp_path, monkeypatch):
     ]
 
     orig = bundle_data._read
+    monkeypatch.setattr(bundle_data, "_read", orig)   # 測試結束還原，免得汙染後續測試
     b._install_preloaded_reader()
     preloaded = bundle_data._read
     for name, code, suffixed, columns in cases:

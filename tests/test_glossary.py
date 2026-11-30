@@ -84,7 +84,8 @@ MANUAL = (
 # 程式內部訊息白名單：(檔案, 規則 id, 字串片段, 理由)。框架時為空；P4c 只准加內部訊息（例外文字、CI 摘要等）。
 WHITELIST: tuple[tuple[str, str, str, str], ...] = ()
 
-EXCLUDE_FILES = {"app/valuation.py": "月營收封印頁專用，解封時移除排除"}
+EXCLUDE_FILES = {"app/valuation.py": "月營收封印頁專用，解封時移除排除",
+                 "app/stock_pack.py": "AI 數據包文字（README／欄名給 AI 讀），非畫面"}
 EXCLUDE_FUNCS = {("app/streamlit_app.py", "_rev_view_value"): "月營收封印頁",
                  ("app/streamlit_app.py", "_rev_view_hold"): "月營收封印頁"}
 INTERNAL_ROOTS = {"logging", "logger", "log", "_log", "LOG", "warnings"}
