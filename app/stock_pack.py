@@ -12,9 +12,17 @@ Streamlit Cloud 只有 1GB RAM：讀 bundle 一律走 `bundle_data._read`／pyar
 """
 from __future__ import annotations
 
+import io
+import json
+import logging
+import os
+import sys
+import zipfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
+
+import pandas as pd
 
 _REPO = Path(__file__).resolve().parents[1]
 TPE = timezone(timedelta(hours=8))
@@ -43,7 +51,40 @@ README_STALE_OLD = "或 bundle 超過 3 天未更新"
 README_STALE_NEW = "或本股最後交易日距今超過 4 天"
 
 # 產業別→官方產業指數名稱：整張從 export_pack.py 原樣搬來（32 列，key＝(market_type, industry)）
-INDUSTRY_INDEX: dict[tuple[str, str], str] = {}   # TODO(Sonnet)：照抄 export_pack.py 第 66–99 行
+INDUSTRY_INDEX: dict[tuple[str, str], str] = {
+    ("twse", "光電業"): "光電類指數",
+    ("twse", "其他"): "其他類指數",
+    ("twse", "其他電子業"): "其他電子類指數",
+    ("twse", "化學工業"): "化學類指數",
+    ("twse", "半導體業"): "半導體類指數",
+    ("twse", "塑膠工業"): "塑膠類指數",
+    ("twse", "居家生活"): "居家生活類指數",
+    ("twse", "建材營造"): "建材營造類指數",
+    ("twse", "數位雲端"): "數位雲端類指數",
+    ("twse", "橡膠工業"): "橡膠類指數",
+    ("twse", "水泥工業"): "水泥類指數",
+    ("twse", "汽車工業"): "汽車類指數",
+    ("twse", "油電燃氣業"): "油電燃氣類指數",
+    ("twse", "玻璃陶瓷"): "玻璃陶瓷類指數",
+    ("twse", "生技醫療業"): "生技醫療類指數",
+    ("twse", "紡織纖維"): "紡織纖維類指數",
+    ("twse", "綠能環保"): "綠能環保類指數",
+    ("twse", "航運業"): "航運類指數",
+    ("twse", "觀光餐旅"): "觀光餐旅類指數",
+    ("twse", "貿易百貨"): "貿易百貨類指數",
+    ("twse", "資訊服務業"): "資訊服務類指數",
+    ("twse", "通信網路業"): "通信網路類指數",
+    ("twse", "造紙工業"): "造紙類指數",
+    ("twse", "運動休閒"): "運動休閒類指數",
+    ("twse", "金融保險"): "金融保險類指數",
+    ("twse", "鋼鐵工業"): "鋼鐵類指數",
+    ("twse", "電器電纜"): "電器電纜類指數",
+    ("twse", "電子通路業"): "電子通路類指數",
+    ("twse", "電子零組件業"): "電子零組件類指數",
+    ("twse", "電機機械"): "電機機械類指數",
+    ("twse", "電腦及週邊設備業"): "電腦及週邊設備類指數",
+    ("twse", "食品工業"): "食品類指數",
+}
 
 
 @dataclass(frozen=True)
@@ -67,7 +108,60 @@ def ensure_derived(derived: Path | None = None, now: float | None = None, fetch=
     """DERIVED_PARQUETS 缺檔或 mtime 超過 REFRESH_HOURS 就從 DERIVED_RELEASE 重抓；先寫 .part 再 replace，失敗保留舊檔。
     回 {檔名: 現在有沒有檔}。行為與 val_inputs.ensure_multiples 相同（那支只管兩檔，這支管四檔）；
     `fetch(url, dest)` 可注入（測試用），預設 urllib.request.urlretrieve。"""
-    raise NotImplementedError
+    import time
+    import urllib.request
+    now = time.time() if now is None else now
+    fetch = urllib.request.urlretrieve if fetch is None else fetch
+    derived = Path(derived) if derived is not None else _REPO / "data" / "derived"
+    derived.mkdir(parents=True, exist_ok=True)
+    got: dict[str, bool] = {}
+    for name in DERIVED_PARQUETS:
+        path = derived / name
+        if not (path.exists() and now - path.stat().st_mtime <= REFRESH_HOURS * 3600):
+            part = path.with_suffix(path.suffix + ".part")
+            try:
+                fetch(f"{DERIVED_RELEASE}/{name}", part)
+                part.replace(path)
+            except Exception:  # noqa: BLE001  拉不到就保留舊檔
+                part.unlink(missing_ok=True)
+        got[name] = path.exists() and path.stat().st_size > 0
+    return got
+
+
+def _nl(s: str) -> bytes:
+    """文字檔換行照平台（與 legacy 腳本 Path.write_text／to_csv 的行為一致：Windows＝CRLF、Linux＝LF）。"""
+    return s.replace("\n", os.linesep).encode("utf-8")
+
+
+def _readme(code: str, now_tpe: str, qf_ok: bool) -> str:
+    return f"""# {code} 股市雷達分析數據包（給 AI 讀的說明）
+
+產出時間：{now_tpe}。清單、欄位中文、單位、筆數、起訖日見 `manifest.json`（含公司基本資料 `company`）。
+
+## 一、analysis/ ——主體：股市雷達（本系統）對這檔的分析
+**全部是本系統規則產出，不是官方數字**；每份附 `rule_version`、`asof`、`rule_note`。你的任務是**解讀與驗證**這些分析，聯網補事件／產業／客戶，發現分析之間矛盾或過期（asof 落後）要指出。引用時請標「本系統」。
+- `checklist.json`：四軌體檢（`short` 短線、`swing` 波段、`value` 價值、`deposit` 定存）。每軌：`rows`（組、項目、門檻、現值、狀態）、`summary`（亮點／缺口／待確認／風險命中）、`counts`（成立／未達／無資料／風險命中／總列數）。狀態只有 ✅成立、❌未達、— 無資料、⚠️命中；**不加總、不評分、不給買賣**；短線軌零回測；價值、定存軌取自因子表，`period_end` 可能早於 basis 最新季。
+- `fscore.json`：Piotroski F-Score 9 分項各自通過與否、`total_f_score`（缺項已換算回 9 分制）與 `quarter`（季別）。診斷用。
+- `price_levels.json`：停損參考（現價 − 2×週 ATR）、日 K 估計的大量成交區（非實際分價成交）、持股停損、60 日籌碼密集區價；還原價基準，附基準日。是規則推算，不是買賣指令。
+- `list_status.json`：這檔在各名單（價值／定存持股與候補、短線掃描、月營收成長、估值排行、主動 ETF 旗標）的狀態與名次；`in_list=false` 表示目前不在榜；各名單 asof 不同，見各節。
+- `val_card.json`：估值卡（以近四季 EPS 與前瞻 EPS 乘歷史本益比的低／中／高價位區間、現價位置）；是推算，不是目標價。
+- `stock_class.json`：企業類型分類（一般／成長／景氣循環等）與理由。
+- `factors_value.json`、`factors_deposit.json`：價值／定存軌的因子與判定（單列，`period_end` 為建表所用財報季）。
+- `multiples_hist.json`：每月末倍數歷史（PE／PB 自家重算，`pe_exchange` 為交易所版）；`eps_revision.json`：前瞻 EPS 修正軌跡。
+- 缺的分析檔在 manifest 以 `status: missing` 列出原因，沒有列出的就是都在。
+- `market.json`：市場氛圍。國際指數／指標／美股個股（取自 Yahoo Finance，股市雷達每日抓取）與台股大盤（目前為 0050 代理，非加權指數）的最後收盤、起訖日與近 1 個月（21 個交易日）漲跌%；各列 `to` 可能不同。
+- `manifest.stale`：本包資料落後提示。非空代表因子表財報季比 basis 最新財報舊，{README_STALE_NEW}；空陣列＝無落後。`manifest.industry_index` 為該股所屬產業指數名稱（對不到為 null）。
+
+## 二、basis/ ——底稿（分析用到、外面拿不到或口徑不同的原始資料）
+`prices_adj`（本系統還原價）、`qf`（已拆單季、TTM、比率）、`per`、`revenue`、`chips`、`margin`、`peers`、`pcf`。
+1. **時間四種，不要混**：①交易日（價、PER、籌碼、融資券）；②營收所屬月（`revenue.csv` 的 `month`）；③財報季（`period_end`＝季末日）；④資料產出時間（上方，台北）。`revenue.csv` 的 `announced` 是**抓取日，不是公布日**。
+2. **單位**：法人買賣（`chips.csv`）是**股**；融資券（`margin.csv`）是**張**（1 張＝1000 股）；成交量是股；財報與營收金額是**元**；`qf.csv` 比率是比例（0.12＝12%）；`peers.csv` 的 `_pct` 欄與殖利率是百分比數字。
+3. **還原**：`prices_adj.csv` 是還原價（含除權息並補正分割／面額變更），適合算報酬均線；日線只有約 1,200 曆日（約 2023-08 起）。
+4. **現金流**：官方原值是年初累計；{"`qf.csv` 已差分成單季並算好近四季（TTM）。`cash_carried=True` 表示該季現金流沿用前季。" if qf_ok else "本版未附 qf，請自行由三表差分。"}
+5. **金融業**的毛利率與自由現金流無意義；qf 計算未傳入金融股清單，金融股的 FCF 欄不可用。
+6. 財報與營收是官方 MOPS 值（經第三方鏡像取得）；`peers.csv` 同業由官方產業別＋市值前 5 機械挑選，不代表真正競品；`pcf.csv` 是主動式 ETF 每日持股快照中該股的列（私有快照）。
+7. 本包不含網路新抓資料，也不含 TSD 獨有資料；缺檔見 manifest。
+"""
 
 
 def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | None = None,
@@ -94,7 +188,476 @@ def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | Non
       （company_basic、universe、per／revenue／income 給 peers）。
     - 代號不在 bundle（prices 與 financials 都空）→ 照樣回結果（大多數檔 missing），由 UI 決定要不要給下載。
     """
-    raise NotImplementedError
+    for p in (str(_REPO / "app"), str(_REPO)):          # bundle_data／stockcharts／valuation 是 app/ 下的頂層模組
+        if p not in sys.path:
+            sys.path.insert(0, p)
+    import bundle_data as bd
+    from app import checklist as cl
+    from app import val_inputs as _vi
+    from factors.factors import quarterly_factors
+
+    now = now or datetime.now(TPE)
+    now_tpe = now.strftime("%Y-%m-%d %H:%M:%S (台北)")
+    asof_today = now.strftime("%Y-%m-%d")
+    rule_ver = f"tw-hold git {rule_version}"
+    UP = paths.upstream
+    FD = UP / "fundamentals"
+    DER, DERP, REF, PCF = paths.derived_json, paths.derived_parquet, paths.reference, paths.pcf
+
+    out: dict[str, bytes] = {}      # 相對路徑 → 內容
+    entries: list[dict] = []        # manifest.files 條目
+    last_price: dict = {"date": None}
+
+    def tk(df, col="ticker"):
+        return df[df[col].astype(str).str.split(".").str[0] == code]
+
+    def dates_of(df, c):
+        if c == "month" and c in df.columns and len(df):
+            return str(df[c].astype(str).min()), str(df[c].astype(str).max())
+        if c and c in df.columns and len(df):
+            s = pd.to_datetime(df[c].astype(str), errors="coerce").dropna()
+            if len(s):
+                return str(s.min().date()), str(s.max().date())
+        return None, None
+
+    def put(rel, df, source, cols_zh, date_col=None, note=""):
+        out[rel] = df.to_csv(index=False).encode("utf-8")      # pandas 已按平台換行（lineterminator＝os.linesep）
+        a, b = dates_of(df, date_col)
+        zh = {c: cols_zh.get(c, c) for c in df.columns}
+        entries.append({"file": rel, "status": "ok", "rows": int(len(df)), "start": a, "end": b,
+                        "columns": zh, "source": source, "note": note})
+
+    def missing(rel, reason, source=""):
+        entries.append({"file": rel, "status": "missing", "reason": reason, "source": source})
+        logging.debug("MISSING %s %s", rel, reason)
+
+    def safe(rel, fn):
+        try:
+            fn()
+        except Exception as e:  # noqa: BLE001
+            missing(rel, f"{type(e).__name__}: {e}")
+            logging.debug("pack %s 失敗", rel, exc_info=True)
+
+    def jdump(rel, obj, rv, asof, rule_note, source):
+        doc = {"rule_version": rv, "asof": asof, "rule_note": rule_note, "source": source, "data": obj}
+        out[rel] = _nl(json.dumps(doc, ensure_ascii=False, indent=1, default=str))
+        n = len(obj) if isinstance(obj, list) else 1
+        entries.append({"file": rel, "status": "ok", "rows": n, "start": None, "end": asof, "source": source,
+                        "note": rule_note, "rule_version": rv})
+
+    def clean(o):
+        return json.loads(json.dumps(o, ensure_ascii=False, default=str))
+
+    def read_derived(name):
+        """derived parquet 一律 ticker filter 讀（1GB RAM，不整張讀）。"""
+        return pd.read_parquet(DERP / f"{name}.parquet", filters=[("ticker", "==", code)])
+
+    # ---------------- basis ----------------
+    def prices_adj():
+        df = bd.prices(code, lookback_days=36500)
+        if len(df):
+            last_price["date"] = df["date"].max()
+        df["date"] = df["date"].dt.strftime("%Y-%m-%d")
+        put("basis/prices_adj.csv", df.drop(columns=["ticker"]), "bundle prices_adj.parquet（還原；經 corporate_actions.adjust_prices）",
+            {"date": "交易日", "open": "開（元，還原）", "high": "高（元，還原）", "low": "低（元，還原）", "close": "收（元，還原）", "volume": "成交量（股）"}, "date")
+    safe("basis/prices_adj.csv", prices_adj)
+
+    def per():
+        df = bd.per_history(code)
+        df["date"] = df["date"].dt.strftime("%Y-%m-%d")
+        put("basis/per.csv", df.drop(columns=["ticker"]), "bundle per.parquet（交易所 PER/PBR/殖利率；經配股修正）",
+            {"date": "交易日", "per": "本益比（倍）", "pbr": "股價淨值比（倍）", "dividend_yield": "殖利率（%）"}, "date")
+    safe("basis/per.csv", per)
+
+    def chips():
+        from reference.chips_guard import fill_dealer
+        d = bd._read("chips.parquet", code, True, ["date", "ticker", "foreign_net", "trust_net", "dealer_net", "total_net"])
+        d = fill_dealer(d)
+        d["date"] = pd.to_datetime(d["date"]).dt.strftime("%Y-%m-%d")
+        d = d.drop(columns=["ticker"]).sort_values("date")
+        put("basis/chips.csv", d, "bundle chips.parquet（證交所三大法人；上櫃自營空白由 fill_dealer 補）",
+            {"date": "交易日", "foreign_net": "外資淨買賣（股）", "trust_net": "投信淨買賣（股）", "dealer_net": "自營商淨買賣（股）", "total_net": "三大法人合計（股）"}, "date",
+            "單位是股（app 畫圖才除以 1000 變張）")
+    safe("basis/chips.csv", chips)
+
+    def margin():
+        d = bd._read("margin.parquet", code, True)
+        d["date"] = pd.to_datetime(d["date"]).dt.strftime("%Y-%m-%d")
+        d = d.drop(columns=["ticker"]).sort_values("date")
+        put("basis/margin.csv", d, "bundle margin.parquet", {"date": "交易日", "margin_balance": "融資餘額（張）", "margin_buy": "融資買進（張）",
+            "margin_sell": "融資賣出（張）", "short_balance": "融券餘額（張）", "short_buy": "融券買進（張）", "short_sell": "融券賣出（張）"}, "date",
+            "本機自 2025-10-23 起")
+    safe("basis/margin.csv", margin)
+
+    def revenue():
+        r = bd._read("revenue.parquet", code, False).drop(columns=["ticker"])
+        r["month"] = r["month"].astype(str)
+        r["source"] = "revenue.parquet"
+        merged = bd.revenue(code)
+        mm = merged["month"].dt.strftime("%Y-%m")
+        extra = merged[~mm.isin(r["month"])].copy()
+        if len(extra):
+            extra = pd.DataFrame({"month": extra["month"].dt.strftime("%Y-%m"), "revenue": extra["revenue"], "announced": None, "source": "revenue_mops"})
+            r = pd.concat([r, extra], ignore_index=True)
+        r = r.sort_values("month")
+        put("basis/revenue.csv", r, "bundle revenue.parquet（官方 MOPS，經第三方鏡像取得）＋ data/revenue_mops 補缺月",
+            {"month": "營收所屬月 YYYY-MM", "revenue": "月營收（元）", "announced": "抓取日（不是公布日）", "source": "列來源"}, "month",
+            "announced 是抓取日，不是實際公布日")
+    safe("basis/revenue.csv", revenue)
+
+    QF_ZH = {"period_end": "財報季末日", "eps": "單季 EPS（元）", "ttm_eps": "近四季 EPS（元）", "ttm_revenue": "近四季營收（元）", "ttm_net_income": "近四季淨利（元）",
+             "ttm_gross_profit": "近四季毛利（元）", "ttm_op_income": "近四季營益（元）", "ttm_pretax_income": "近四季稅前（元）", "ttm_ocf": "近四季營業現金流（元）",
+             "ttm_ocf_net": "近四季營業現金流淨額（元）", "ttm_capex": "近四季資本支出（元）", "ttm_fcf": "近四季自由現金流（元）= OCF − |資本支出|",
+             "cash_carried": "現金流是否沿用前季（True＝沿用）", "roe": "ROE（近四季淨利/歸母權益，比例）", "roa": "ROA（比例）", "gross_margin": "毛利率（近四季，比例）",
+             "debt_ratio": "負債比（比例）", "current_ratio": "流動比（倍）", "asset_turnover": "資產周轉（倍）", "rev_yoy": "近四季營收年增（比例）",
+             "ocf": "營業現金流（單季，由年初累計差分，元）", "icf": "投資現金流（單季，元）", "capex": "資本支出（單季，元）", "ocf_ytd": "營業現金流（年初累計，元）",
+             "capex_ytd": "資本支出（年初累計，元）", "icf_ytd": "投資現金流（年初累計，元）", "revenue": "單季營收（元）", "gross_profit": "單季毛利（元）",
+             "net_income": "單季淨利（元）", "op_income": "單季營益（元）", "pretax_income": "單季稅前（元）", "disclosure_date": "揭露日（估計）",
+             "f_score": "Piotroski F 分數（0–9）", "normalized_eps": "近 5 年年度 EPS 均值（元）"}
+
+    def qf():
+        fin = bd.financials(code)
+        q = quarterly_factors(fin)
+        q = q.drop(columns=["ticker"], errors="ignore")
+        q["period_end"] = pd.to_datetime(q["period_end"]).dt.strftime("%Y-%m-%d")
+        put("basis/qf.csv", q, "factors.quarterly_factors(bundle_data.financials)；與個股頁 _stock_data 的 qf 相同呼叫（未傳 fin_tickers）", QF_ZH, "period_end",
+            "現金流單季＝年初累計相鄰季差分；cash_carried 為 True 表示該季現金流沿用前一季；金融業 FCF 無意義；未列中文的欄名同 factors.py")
+    try:
+        qf()
+    except Exception as e:  # noqa: BLE001
+        missing("basis/qf.csv", f"import／計算失敗：{type(e).__name__}: {e}；本版未附 qf，請自行由三表差分")
+
+    def peers():
+        u = pd.read_parquet(FD / "universe.parquet")
+        u["ticker"] = u["ticker"].astype(str)
+        me = u[u.ticker == code].iloc[0]
+        same = u[(u.industry == me.industry) & (u.ticker != code)].sort_values("market_cap", ascending=False).head(5)
+        sel = pd.concat([u[u.ticker == code], same])
+        ts = list(sel.ticker)
+        per_all = pd.read_parquet(UP / "per.parquet", filters=[("ticker", "in", ts)])
+        rev_all = pd.read_parquet(UP / "revenue.parquet", filters=[("ticker", "in", ts)])
+        inc_all = pd.read_parquet(FD / "income.parquet", filters=[("ticker", "in", ts)])
+        for df in (per_all, rev_all, inc_all):
+            df["ticker"] = df["ticker"].astype(str)
+        rows = []
+        for _, r in sel.iterrows():
+            t = r.ticker
+            p = per_all[per_all.ticker == t].sort_values("date").tail(1)
+            rv = rev_all[rev_all.ticker == t].copy()
+            rv["month"] = rv["month"].astype(str)
+            rv = rv.sort_values("month")
+            yoy = ym = None
+            if len(rv):
+                ym = rv.iloc[-1]["month"]
+                prev = str(int(ym[:4]) - 1) + ym[4:]
+                pv = rv[rv.month == prev]
+                if len(pv) and pv.iloc[0]["revenue"]:
+                    yoy = round((rv.iloc[-1]["revenue"] / pv.iloc[0]["revenue"] - 1) * 100, 2)
+            ic = inc_all[inc_all.ticker == t].sort_values("period_end").tail(1)
+            gm = gq = None
+            if len(ic) and ic.iloc[0]["revenue"]:
+                gm = round(ic.iloc[0]["gross_profit"] / ic.iloc[0]["revenue"] * 100, 2)
+                gq = str(pd.Timestamp(ic.iloc[0]["period_end"]).date())
+            rows.append({"ticker": t, "name": r.stock_name, "is_target": t == code, "market_cap": r.market_cap,
+                         "per": p.iloc[0]["per"] if len(p) else None, "pbr": p.iloc[0]["pbr"] if len(p) else None,
+                         "dividend_yield": p.iloc[0]["dividend_yield"] if len(p) else None, "per_date": str(pd.Timestamp(p.iloc[0]["date"]).date()) if len(p) else None,
+                         "rev_month": ym, "rev_yoy_pct": yoy, "gross_margin_pct": gm, "gross_margin_quarter": gq})
+        put("basis/peers.csv", pd.DataFrame(rows), "universe 同產業市值前 5（排除本股）＋本股；各欄取自 per／revenue／income 最新值",
+            {"ticker": "代號", "name": "名稱", "is_target": "是否本股", "market_cap": "市值（元）", "per": "本益比（倍）", "pbr": "股價淨值比（倍）",
+             "dividend_yield": "殖利率（%）", "per_date": "PER 資料日", "rev_month": "營收所屬月", "rev_yoy_pct": "月營收年增（%，單月 vs 去年同月）",
+             "gross_margin_pct": "最近季毛利率（%，單季）", "gross_margin_quarter": "毛利率所屬季末"}, "per_date",
+            "同業是依官方產業別＋市值機械挑選，不代表真正競品")
+    safe("basis/peers.csv", peers)
+
+    def macro_global():
+        d = pd.read_parquet(REF / "global_macro.parquet")
+        if "date" in d.columns:
+            d["date"] = pd.to_datetime(d["date"]).dt.strftime("%Y-%m-%d")
+        put("basis/macro_global.csv", d, "data/reference/global_macro.parquet", {"symbol": "代號", "date": "日期", "close": "收盤（各自幣別／點數）"},
+            "date", "總經與大盤背景；inst_flow 單位未核")
+    safe("basis/macro_global.csv", macro_global)
+
+    def pcf():
+        idx = json.loads((PCF / "_index.json").read_text(encoding="utf-8"))["funds"]
+        rows = []
+        for fd in sorted(p for p in PCF.iterdir() if p.is_dir()):
+            for f in sorted(fd.glob("*.parquet")):
+                d = pd.read_parquet(f)
+                d = d[d.stock_code.astype(str) == code]
+                for _, r in d.iterrows():
+                    rows.append({"fund": fd.name, "fund_name": idx.get(fd.name, {}).get("name"), "data_date": str(r.data_date)[:10], "shares": r.shares,
+                                 "weight": r.weight, "market_value": r.market_value, "price": r.price, "fund_nav": r.fund_nav})
+        if not rows:
+            raise RuntimeError("私有 PCF 快照中沒有該股持股列")
+        put("basis/pcf.csv", pd.DataFrame(rows), "data/pcf（主動 ETF 每日 PCF，私有快照）",
+            {"fund": "基金代號", "fund_name": "基金名稱", "data_date": "資料日", "shares": "持有股數（股）", "weight": "權重（以來源為準）", "market_value": "市值（元）",
+             "price": "PCF 當日價（元）", "fund_nav": "基金淨值（元）"}, "data_date")
+    safe("basis/pcf.csv", pcf)
+
+    # ---------------- analysis ----------------
+    def ours_stock_class():
+        j = json.loads((DER / "stock_class.json").read_text(encoding="utf-8"))
+        e = [x for x in j["stocks"] if x["ticker"] == code]
+        if not e:
+            raise RuntimeError("stock_class.json 沒有此股")
+        jdump("analysis/stock_class.json", e[0], j.get("rule_version"), j.get("asof"), "本系統的企業類型分類（成長／價值等）與理由；是本系統判斷，不是官方資料", "data/derived/stock_class.json")
+    safe("analysis/stock_class.json", ours_stock_class)
+
+    def ours_val_card():
+        from screener import val_card
+        cls = None
+        try:
+            cj = json.loads((DER / "stock_class.json").read_text(encoding="utf-8"))
+            cls = next((x for x in cj["stocks"] if x["ticker"] == code), None)
+        except Exception:  # noqa: BLE001
+            pass
+        asof = pd.Timestamp(now.date())
+        inputs = _vi.card_inputs(code, asof, cls, bundle=bd)
+        if "missing" in inputs:
+            raise RuntimeError(str(inputs["missing"]))
+        card = val_card.build_card(**inputs)
+        jdump("analysis/val_card.json", card, "val2（screener/val_card.build_card）", str(asof.date()), "本系統估值卡（價位區間、倍數歷史位置）；是本系統推算，不是官方或目標價", "app 個股頁 _val_card 同一呼叫")
+    safe("analysis/val_card.json", ours_val_card)
+
+    def ours_factors(nm):
+        d = read_derived(f"factors_{nm}")
+        if d.empty:
+            raise RuntimeError(f"factors_{nm}.parquet 沒有此股（未進該榜）")
+        recs = json.loads(d.to_json(orient="records", date_format="iso", force_ascii=False))
+        meta = json.loads((DER / "_meta.json").read_text(encoding="utf-8"))
+        jdump(f"analysis/factors_{nm}.json", recs, f"factors_{nm}（依 build_factors.py 現況）", str(meta.get("trading_date")),
+              "價值／定存軌的因子與判定；列的 period_end 是該榜建表所用財報季，可能早於 raw 最新季；verdict 等是本系統判斷", f"data/derived/factors_{nm}.parquet")
+    for nm in ("value", "deposit"):
+        safe(f"analysis/factors_{nm}.json", lambda nm=nm: ours_factors(nm))
+
+    def ours_parq(name, note):
+        d = read_derived(name)
+        if d.empty:
+            raise RuntimeError("無此股列")
+        if "date" in d.columns:
+            d["date"] = pd.to_datetime(d["date"]).dt.strftime("%Y-%m-%d")
+        recs = json.loads(d.to_json(orient="records", force_ascii=False))
+        jdump(f"analysis/{name}.json", recs, f"{name}（月度建表）", str(d["month"].max()), note, f"data/derived/{name}.parquet")
+    safe("analysis/multiples_hist.json", lambda: ours_parq("multiples_hist", "每月末倍數歷史：PE／PB 為自家用還原價與 TTM EPS 重算（pe_exchange 為交易所版）；eps_fwd 含 1–2 家預估，n_est 小＝不可靠"))
+    safe("analysis/eps_revision.json", lambda: ours_parq("eps_revision", "前瞻 EPS 隨月份的修正軌跡；n_est_q 為預估季數，event 標示滾動／異常"))
+
+    # ---------------- 多軌體檢／F-Score／價位／名單狀態 ----------------
+    def _g(fn, *a):
+        try:
+            return fn(*a)
+        except Exception as e:  # noqa: BLE001
+            logging.debug("D 重組失敗 %s %s", getattr(fn, "__name__", fn), e)
+            return pd.DataFrame()
+    D = {}   # 重組 streamlit_app._stock_data 的同一個 dict（純函式版，不 import streamlit）
+    px_, per_, fin_ = _g(bd.prices, code), _g(bd.per_history, code), _g(bd.financials, code)
+    D.update({"px": px_, "per": per_, "fin": fin_, "div": _g(bd.dividends, code), "rev": _g(bd.revenue, code), "chips": _g(bd.chips, code),
+              "margin": _g(bd.margin, code), "qf": _g(quarterly_factors, fin_) if not fin_.empty else fin_, "mh": _g(_vi.load_mh, code)})
+
+    def factor_row(track):
+        df = read_derived(f"factors_{track}")
+        hit = df[df["ticker"].astype(str).str.split(".").str[0] == code]
+        return hit.iloc[0].to_dict() if not hit.empty else None
+
+    def active_flag():
+        a = json.loads((DER / "active_etf_flags.json").read_text(encoding="utf-8"))
+        m = a.get("_meta") or {}
+        if not m.get("schema_ok"):
+            return None
+        ad = m.get("anchor_date")
+        if ad and (pd.Timestamp(asof_today) - pd.Timestamp(ad)).days > 4:
+            return None
+        return (a.get("flags") or {}).get(code) or {}
+
+    def checklist_file():
+        aef = active_flag()
+        fv, fd = factor_row("value"), factor_row("deposit")
+        tracks = {}
+        for key, fn, args, label in (("short", cl.short_checks, (D,), "短線"), ("swing", cl.swing_checks, (D,), "波段"),
+                                     ("value", cl.value_checks, (fv,), "價值"), ("deposit", cl.deposit_checks, (fd,), "定存")):
+            try:
+                kw = {"active_etf": aef} if key in ("short", "swing") else {}
+                rows = fn(*args, **kw)
+                if not rows:
+                    raise RuntimeError("無列（資料不足或不在因子表）")
+                cnt = {"成立": sum(r["狀態"].startswith("✅") for r in rows), "未達": sum(r["狀態"].startswith("❌") for r in rows),
+                       "無資料": sum(r["狀態"] == "— 無資料" for r in rows), "風險命中": sum(r["狀態"].startswith("⚠️") for r in rows), "總列數": len(rows)}
+                tracks[key] = {"track": label, "rows": clean(rows), "summary": clean(cl.summarize(rows)), "counts": cnt}
+            except Exception as e:  # noqa: BLE001
+                tracks[key] = {"track": label, "status": "missing", "reason": f"{type(e).__name__}: {e}", "rows": []}
+                missing(f"analysis/checklist.json#{key}", f"{type(e).__name__}: {e}")
+        doc = {"rule_version": rule_ver, "asof": asof_today,
+               "rule_note": "app/checklist.py 四軌體檢：逐條攤開門檻與現值，只打勾不加總不給買賣；短線軌零回測；價值／定存軌取自因子表（period_end 可能早於 raw 最新季）；本系統規則產出，非官方數字",
+               "source": "app/checklist.py short_checks／swing_checks／value_checks／deposit_checks＋summarize；輸入同多軌體檢頁（_stock_data 以 bundle_data 純函式重組、_factor_row、_active_flags）",
+               **tracks}
+        rel = "analysis/checklist.json"
+        out[rel] = _nl(json.dumps(doc, ensure_ascii=False, indent=1, default=str))
+        entries.append({"file": rel, "status": "ok", "rows": sum(len(t["rows"]) for t in tracks.values()), "start": None, "end": asof_today,
+                        "source": doc["source"], "note": doc["rule_note"], "rule_version": rule_ver})
+    safe("analysis/checklist.json", checklist_file)
+
+    def fscore_file():
+        import stockcharts as ch
+        qf_ = D["qf"]
+        if qf_.empty:
+            raise RuntimeError("qf 為空")
+        last = qf_.iloc[-1]
+        tbl = ch.fscore_table(qf_)
+        items = []
+        for k, lab in ch.F_LABELS.items():
+            v = last.get(k)
+            items.append({"key": k, "item": lab, "pass": bool(v) if pd.notna(v) else None, "score": int(bool(v)) if pd.notna(v) else None})
+        doc = {"quarter": str(pd.Timestamp(last["period_end"]).date()), "total_f_score": None if pd.isna(last.get("f_score")) else float(last["f_score"]),
+               "items_passed": sum(1 for i in items if i["pass"]), "items": items, "table_from_app": clean(tbl.to_dict(orient="records")),
+               "f_score_partial": None if pd.isna(last.get("f_score_partial")) else float(last["f_score_partial"])}
+        jdump("analysis/fscore.json", doc, rule_ver, doc["quarter"], "Piotroski F-Score 9 分項（stockcharts.fscore_table 同一份 qf 最新季）；total_f_score 是 qf 的 f_score（缺項依算出項數換算回 9 分制）；診斷用，不是買賣依據", "app/stockcharts.py fscore_table＋factors.quarterly_factors")
+    safe("analysis/fscore.json", fscore_file)
+
+    def levels_file():
+        import valuation as va
+        px2 = D["px"]
+        rk = va.risk_levels(px2)
+        if not rk:
+            raise RuntimeError("週 ATR 算不出來（資料不足）")
+        buyable = False
+        try:
+            vc2 = json.loads(out["analysis/val_card.json"].decode("utf-8"))["data"]
+            buyable = bool(vc2.get("buy_range") and vc2["buy_range"].get("where") == "in")
+        except Exception:  # noqa: BLE001
+            pass
+        hold = None if buyable else va.hold_stop(px2)
+        zones = va.volume_zones(px2)
+        p = px2.sort_values("date")
+        ccp = cl._ccp(p["close"].astype(float), p["volume"].astype(float))
+        doc = {"base_date": str(pd.Timestamp(p["date"].iloc[-1]).date()), "buyable_in_buy_range": buyable,
+               "risk_levels": clean(rk), "hold_stop": clean(hold), "volume_zones": clean(zones),
+               "ccp_60d": {"price": ccp, "window_days": 60, "note": "近 60 日收盤×量直方圖峰值（checklist._ccp，30 箱）"},
+               "windows": {"volume_zones_days": va.VP_DAYS, "stop": f"現價 − {va.STOP_WATR_MULT}×週ATR", "hold_stop": "週線持股停損（見 valuation.hold_stop）"}}
+        jdump("analysis/price_levels.json", doc, rule_ver, doc["base_date"], "停損參考（現價−2×週ATR，只看波動）、日K估計的大量成交區、持股停損、籌碼密集區價；還原價基準；是本系統規則推算，不是買賣指令", "app/valuation.py risk_levels／hold_stop／volume_zones＋checklist._ccp")
+    safe("analysis/price_levels.json", levels_file)
+
+    def list_file():
+        def j(f):
+            return json.loads((DER / f).read_text(encoding="utf-8"))
+        res = {}
+
+        def hit_list(name, f):
+            l = j(f)
+            m = l.get("_meta", {})
+            r = {"asof": m.get("trading_date"), "period": m.get("period")}
+            rows = l.get("holdings") or []
+            idx = next((i for i, x in enumerate(rows) if str(x.get("ticker")) == code), None)
+            r["holdings"] = {"in_list": idx is not None, "rank": None if idx is None else idx + 1, "n": len(rows), "row": clean(rows[idx]) if idx is not None else None}
+            cd = l.get("candidates") or {}
+            tk_ = lambda lst: [str(x.get("ticker")) if isinstance(x, dict) else str(x) for x in (lst or [])]  # noqa: E731
+            ch_ = l.get("changes") or {}
+            r["candidates"] = {"likely_in": code in tk_(cd.get("likely_in")), "likely_out": code in tk_(cd.get("likely_out")), "as_if_rebalanced_today": code in tk_(cd.get("as_if_rebalanced_today"))}
+            r["changes"] = {"added_this_period": code in tk_(ch_.get("added")), "removed_this_period": code in tk_(ch_.get("removed"))}
+            res[name] = r
+        hit_list("value_list", "value_list.json")
+        hit_list("deposit_list", "deposit_list.json")
+        s_ = j("short_scan.json")
+        m = s_.get("_meta", {})
+        row = next((x for x in s_.get("stocks", []) if str(x.get("ticker")) == code), None)
+        dropped = s_.get("dropped")
+        in_dropped = code in json.dumps(dropped, ensure_ascii=False) if dropped is not None else None
+        res["short_scan"] = {"asof": m.get("asof"), "scanned": m.get("scanned"), "passed": m.get("passed"), "tracking_since": m.get("tracking_since"),
+                             "in_list": row is not None, "in_dropped_today": in_dropped, "row": clean(row) if row else None}
+        rw = j("revenue_watch.json")
+        per_rows = []
+        for p_ in rw.get("periods", []):
+            rows = p_.get("rows", [])
+            srt = sorted([x for x in rows if x.get("yoy") is not None], key=lambda x: -x["yoy"])
+            idx = next((i for i, x in enumerate(srt) if str(x.get("code")) == code), None)
+            per_rows.append({"month": p_.get("month"), "pub_month": p_.get("pub_month"), "n_published": p_.get("n_published"), "in_list": idx is not None,
+                             "rank_by_yoy": None if idx is None else idx + 1, "row": clean(srt[idx]) if idx is not None else None})
+        res["revenue_watch"] = {"built_at": rw.get("built_at"), "price_date": rw.get("price_date"), "note": "名單是否含該股、依 yoy 由高到低的名次（名單內自行排序）", "periods": per_rows}
+        vr = j("value_rank.json")
+        found = None
+        for gname, rows in (vr.get("groups") or {}).items():
+            for i, x in enumerate(rows):
+                if str(x.get("ticker")) == code:
+                    found = {"group": gname, "rank_in_group": i + 1, "group_n": len(rows), "row": clean(x)}
+        res["value_rank"] = {"asof": vr.get("asof"), "universe_n": vr.get("universe_n"), "carded_n": vr.get("carded_n"), "in_list": found is not None, "found": found}
+        a = j("active_etf_flags.json")
+        m = a.get("_meta", {})
+        f = (a.get("flags") or {}).get(code)
+        res["active_etf_flags"] = {"anchor_date": m.get("anchor_date"), "schema_ok": m.get("schema_ok"), "in_list": f is not None, "flag": clean(f)}
+        jdump("analysis/list_status.json", res, rule_ver, asof_today, "這檔在本系統各名單（價值／定存持股與候補、短線掃描、月營收成長、估值排行、主動 ETF 旗標）的狀態與名次；in_list=false 代表目前不在榜，不是資料缺漏；各名單 asof 不同，見各節", "data/derived/*.json")
+    safe("analysis/list_status.json", list_file)
+
+    # 公司基本資料併入 manifest（v1.2：不單獨輸出 company.csv）
+    try:
+        uu = tk(pd.read_parquet(FD / "universe.parquet")).iloc[0]
+        cbb = tk(pd.read_parquet(UP / "company_basic.parquet")).iloc[0]
+        company_info = {"ticker": code, "name": uu.stock_name, "market": uu.market_type, "industry": uu.industry, "issued_shares": float(uu.issued_shares),
+                        "par_value": float(cbb.par_value), "market_cap_yuan": float(uu.market_cap), "mktcap_rank": int(uu.mktcap_rank), "close": float(uu.close),
+                        "asof": str(uu.asof_date)[:10], "listed_date": str(uu.listed_date)[:10], "units": "股數＝股；市值＝元；收盤＝元"}
+    except Exception as e:  # noqa: BLE001
+        company_info = {"status": "missing", "reason": str(e)}
+
+    # ---- analysis/market.json（市場氛圍：國際行情＋台股大盤，近 21 筆漲跌）----
+    def market_json():
+        INDICES = {"^DJI": "道瓊", "^IXIC": "那斯達克", "^SOX": "費城半導體", "^N225": "日經225", "^HSI": "恆生指數", "^KS11": "韓國KOSPI"}
+        GAUGES = {"^VIX": "VIX", "DX-Y.NYB": "美元指數", "^IRX": "美債短天期(13週)", "^TNX": "美債10年", "^TYX": "美債長天期(30年)", "CL=F": "WTI原油"}
+        STOCKS = {"AAPL": "Apple", "MSFT": "Microsoft", "GOOGL": "Alphabet", "AMZN": "Amazon", "META": "Meta", "NVDA": "NVIDIA", "TSLA": "Tesla", "MU": "美光"}
+        grp = {**{k: ("index", v) for k, v in INDICES.items()}, **{k: ("gauge", v) for k, v in GAUGES.items()}, **{k: ("stock", v) for k, v in STOCKS.items()}}
+
+        def row(sym, name, g, s, src):
+            s = s.dropna().sort_index()
+            if len(s) < 22:
+                return None
+            return {"symbol": sym, "name": name, "group": g, "close": round(float(s.iloc[-1]), 4), "to": str(pd.Timestamp(s.index[-1]).date()),
+                    "from": str(pd.Timestamp(s.index[-22]).date()), "chg_1m_pct": round(100 * (float(s.iloc[-1]) / float(s.iloc[-22]) - 1), 2), "source": src}
+        gm = pd.read_parquet(REF / "global_macro.parquet")
+        gm["date"] = pd.to_datetime(gm["date"])
+        data = {"index": [], "gauge": [], "stock": [], "tw_market": []}
+        for sym, (g, nm) in grp.items():
+            sub = gm[gm["symbol"] == sym].set_index("date")["close"]
+            r = row(sym, nm, g, sub, "Yahoo Finance")
+            if r:
+                data[g].append(r)
+        # tw-swing 的大盤代理＝0050.TW（market.py MARKET_PROXY），無加權指數檔 → 用 index_0050
+        i50 = pd.read_parquet(REF / "index_0050.parquet")
+        i50["date"] = pd.to_datetime(i50["date"])
+        r = row("0050", "0050（代理大盤，非加權指數）", "tw_market", i50.set_index("date")["close"], "data/reference/index_0050.parquet")
+        if r:
+            data["tw_market"].append(r)
+        asof = max(x["to"] for v in data.values() for x in v)
+        jdump("analysis/market.json", data, "market v1（1 個月＝往前第 21 個交易日）", asof,
+              "國際行情取自 Yahoo Finance（股市雷達每日抓取）；台股取自 tw-hold data/reference/index_0050.parquet（0050 代理大盤，非加權指數，tw-swing 亦以 0050.TW 為大盤代理）。chg_1m_pct＝100×(P[t]/P[t-21]-1)，from/to 為所用兩個交易日；各列 to 可能不同（時區／休市）",
+              "data/reference/global_macro.parquet、index_0050.parquet")
+    safe("analysis/market.json", market_json)
+
+    # ---- manifest：industry_index 與 stale ----
+    industry_index = {"market": company_info.get("market"), "name": INDUSTRY_INDEX.get((company_info.get("market"), company_info.get("industry")))}
+    stale = []
+    try:
+        fv = read_derived("factors_value")
+        inc = bd._read("income.parquet", code, False, ["ticker", "period_end"])
+        fpe = pd.Timestamp(fv["period_end"].max())
+        lpe = pd.Timestamp(inc["period_end"].max())
+        if fpe < lpe:
+            stale.append({"item": "factors_value", "period_end": str(fpe.date()), "latest_financial": str(lpe.date())})
+    except Exception as e:  # noqa: BLE001
+        logging.debug("季別檢查失敗 %s", e)
+    sp_ = stale_price(last_price["date"], now)
+    if sp_:
+        stale.append(sp_)
+
+    # ---------------- README / manifest ----------------
+    ends = {f["file"]: f.get("end") for f in entries if f["status"] == "ok"}
+    manifest = {"pack_version": PACK_VERSION, "spec": SPEC, "ticker": code, "generated_at_taipei": now_tpe,
+                "data_cutoff": {"prices": ends.get("basis/prices_adj.csv"), "revenue_month": ends.get("basis/revenue.csv"),
+                                "financials_quarter": ends.get("basis/income.csv") or ends.get("basis/qf.csv"),
+                                "per": ends.get("basis/per.csv"), "chips": ends.get("basis/chips.csv")},
+                "company": company_info, "industry_index": industry_index, "stale": stale,
+                "files": entries}
+    mbytes = _nl(json.dumps(manifest, ensure_ascii=False, indent=1))
+    out["manifest.json"] = mbytes
+    qf_ok = any(f["file"] == "basis/qf.csv" and f["status"] == "ok" for f in entries)
+    out["README.md"] = _nl(_readme(code, now_tpe, qf_ok))
+    miss = [f["file"] for f in entries if f["status"] == "missing"]
+    return PackResult(files=out, manifest=json.loads(mbytes.decode("utf-8")), missing=miss)
 
 
 def stale_price(last_price_date, now: datetime) -> dict | None:
@@ -102,19 +665,41 @@ def stale_price(last_price_date, now: datetime) -> dict | None:
     → {"item": "upstream_bundle", "last_price_date": "YYYY-MM-DD", "note": "本股最後交易日距今超過 4 天"}；
     沒有價格 → {"item": "upstream_bundle", "last_price_date": None, "note": "本股沒有價格資料"}；否則 None。
     build_pack 用 prices_adj（bundle_data.prices 同一份）最後一列日期呼叫它，非 None 就 append 到 stale 最後。"""
-    raise NotImplementedError
+    ts = None if last_price_date is None else pd.Timestamp(last_price_date)
+    if ts is None or pd.isna(ts):
+        return {"item": "upstream_bundle", "last_price_date": None, "note": "本股沒有價格資料"}
+    today = (now.astimezone(TPE) if now.tzinfo else now).date()
+    if (today - ts.date()).days > STALE_PRICE_DAYS:
+        return {"item": "upstream_bundle", "last_price_date": str(ts.date()), "note": "本股最後交易日距今超過 4 天"}
+    return None
 
 
 def to_zip(files: dict[str, bytes]) -> bytes:
     """檔名排序、ZIP_DEFLATED、每個 ZipInfo 的 date_time 固定 (1980,1,1,0,0,0)：同內容 → 同 bytes。"""
-    raise NotImplementedError
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for name in sorted(files):
+            zi = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zi.external_attr = 0o644 << 16
+            z.writestr(zi, files[name])
+    return buf.getvalue()
 
 
 def zip_name(code: str, now: datetime | None = None) -> str:
     """下載檔名：f"pack_{code}_{YYYYMMDD}.zip"（台北日期）。"""
-    raise NotImplementedError
+    now = now or datetime.now(TPE)
+    if now.tzinfo:
+        now = now.astimezone(TPE)
+    return f"pack_{code}_{now:%Y%m%d}.zip"
 
 
 def git_rule_version(repo: Path = _REPO) -> str:
     """`git -C repo rev-parse --short HEAD`；失敗（雲端沒 git、timeout 5 秒）回 "unknown"。唯一准用 subprocess 的地方。"""
-    raise NotImplementedError
+    import subprocess
+    try:
+        r = subprocess.run(["git", "-C", str(repo), "rev-parse", "--short", "HEAD"],
+                           capture_output=True, text=True, timeout=5)
+        return r.stdout.strip() or "unknown" if r.returncode == 0 else "unknown"
+    except Exception:  # noqa: BLE001
+        return "unknown"
