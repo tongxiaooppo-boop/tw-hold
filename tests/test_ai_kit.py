@@ -16,8 +16,23 @@ def test_kit_files_exist():
 def test_skill_split():
     a = ai_kit_view.read_kit("skill_a")
     b = ai_kit_view.read_kit("skill_b")
-    assert "## 4." in a and "## 5." not in a
-    assert "## 5." in b
+    assert "## 6." in a and "report.json" not in a
+    assert "report.json" in b and "## 7." in b
+
+
+def test_shared_block_identical():
+    def blk(t):
+        i = t.index("<!-- 共用規則開始")
+        j = t.index("<!-- 共用規則結束 -->") + len("<!-- 共用規則結束 -->")
+        return t[i:j]
+    assert blk(ai_kit_view.read_kit("skill_a")) == blk(ai_kit_view.read_kit("skill_b"))
+
+
+def test_no_rating_words():
+    for k in ("skill_a", "skill_b", "guide"):
+        t = ai_kit_view.read_kit(k)
+        for w in ("買進（", "中立（", "減碼（", "評等門檻"):
+            assert w not in t, (k, w)
 
 
 def test_guide_mentions_all():

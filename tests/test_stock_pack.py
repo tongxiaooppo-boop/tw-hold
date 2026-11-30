@@ -171,7 +171,7 @@ def test_build_pack_v13_layout():
     assert "ticker" not in pd.read_csv(io.BytesIO(r.files["analysis/multiples_hist.csv"])).columns
 
 
-_BRIEF_HEADS = ["## 資料截止", "## 價格與雷達估值", "## 機械基準（非雷達建議）", "## EPS 與倍數", "## 營收（近 13 個月）",
+_BRIEF_HEADS = ["## 資料截止", "## 價格與雷達估值", "## 估值材料（雷達模型的一種意見，不是目標價起點）", "## EPS 與倍數", "## 營收（近 13 個月）",
                 "## 獲利品質（近四季）", "## 雷達體檢", "## 籌碼（近 20 交易日）", "## 市場（近 1 個月）", "## 讀法"]
 
 
@@ -199,7 +199,10 @@ def _brief_and_vc(files):
 @pytest.mark.skipif(not HAS_BUNDLE, reason="本機沒有 bundle")
 def test_brief_base_uses_radar_fair_2317(pack2317):
     b, vc = _brief_and_vc(pack2317.files)
-    assert f"起點：雷達合理價（中）{vc['fwd_prices']['fair']:.1f}" in b
+    assert f"雷達合理價（中）：{vc['fwd_prices']['fair']:.1f}" in b
+    assert "評等門檻" not in b and "機械基準" not in b and "起點：" not in b
+    ln = [l for l in b.splitlines() if l.startswith("雷達倍數：便宜 ")]
+    assert len(ln) == 1 and "／合理 " in ln[0] and "／偏貴 " in ln[0]
 
 
 @pytest.fixture(scope="module")
@@ -210,7 +213,7 @@ def pack1810():
 @pytest.mark.skipif(not HAS_BUNDLE, reason="本機沒有 bundle")
 def test_brief_base_pb_route_1810(pack1810):
     b, vc = _brief_and_vc(pack1810.files)
-    assert f"起點：雷達合理價（中）{vc['prices']['fair']:.1f}" in b
+    assert f"雷達合理價（中）：{vc['prices']['fair']:.1f}" in b
     algo = next(l for l in b.splitlines() if l.startswith("算法："))
     assert "淨值" in algo and "每股淨值" in algo
     assert "前瞻：未計算" in b

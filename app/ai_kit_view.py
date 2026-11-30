@@ -11,8 +11,8 @@ import streamlit as st
 from app import stock_pack
 
 KIT_DIR = Path(__file__).parent / "ai_kit"
-KIT_FILES = {"skill_a": ("技能 A（核心）", "skill_a.md"),
-             "skill_b": ("技能 B（補充）", "skill_b.md"),
+KIT_FILES = {"skill_a": ("技能 A（簡易版）", "skill_a.md"),
+             "skill_b": ("技能 B（完整版）", "skill_b.md"),
              "guide":   ("使用說明書", "guide.md")}
 
 _MIME = "application/octet-stream"   # Streamlit 1.60 對 zip 會丟檔名，已實測
@@ -23,7 +23,7 @@ def read_kit(key: str) -> str:
 
 
 def render_kit(code: str, files: dict[str, bytes] | None) -> None:
-    st.caption("下載 A＋技能 A 就能用免費 ChatGPT 寫核心報告；要更完整，同一個對話再給下載 B＋技能 B。先看使用說明書。")
+    st.caption("簡易版：下載 A＋技能 A（免費 ChatGPT 也可以）。完整版：下載 B＋技能 B，可以接在簡易版同一個對話，也可以單獨開新對話。先看使用說明書。")
 
     c1, c2 = st.columns([3, 1])
     with c1:

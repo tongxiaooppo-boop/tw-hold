@@ -172,7 +172,7 @@ def _readme(code: str, now_tpe: str, qf_ok: bool) -> str:
 - `val_card.json`：估值卡（以近四季 EPS 與前瞻 EPS 乘歷史本益比的低／中／高價位區間、現價位置）；是推算，不是目標價。
 - `stock_class.json`：企業類型分類（一般／成長／景氣循環等）與理由。
 - `factors_value.json`、`factors_deposit.json`：價值／定存軌的因子與判定（單列，`period_end` 為建表所用財報季）。
-- `multiples_hist.csv`：每月末倍數歷史（PE／PB 自家重算，`pe_exchange` 為交易所版；`valid_*` 為有效旗標，已排除 excluded 列）；`multiples_summary.json`：近 5 年月末倍數分位（p25／p50／p75，只用有效值，AI 報告定目標價倍數用 p50）；`eps_revision.json`：前瞻 EPS 修正軌跡。
+- `multiples_hist.csv`：每月末倍數歷史（PE／PB 自家重算，`pe_exchange` 為交易所版；`valid_*` 為有效旗標，已排除 excluded 列）；`multiples_summary.json`：近 5 年月末倍數分位（p25／p50／p75，只用有效值，AI 報告保守劇本倍數取 P25～P50）；`eps_revision.json`：前瞻 EPS 修正軌跡。
 - 缺的分析檔在 manifest 以 `status: missing` 列出原因，沒有列出的就是都在。
 - `market.json`：市場氛圍。國際指數／指標／美股個股（取自 Yahoo Finance，股市雷達每日抓取）與台股大盤（目前為 0050 代理，非加權指數）的最後收盤、起訖日與近 1 個月（21 個交易日）漲跌%；各列 `to` 可能不同。
 - `manifest.stale`：本包資料落後提示。非空代表因子表財報季比 basis 最新財報舊，{README_STALE_NEW}；空陣列＝無落後。`manifest.industry_index` 為該股所屬產業指數名稱（對不到為 null）。
@@ -484,7 +484,7 @@ def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | Non
         if d.empty:
             raise RuntimeError("無此股列")
         jdump("analysis/multiples_summary.json", multiples_summary(d), rule_ver, str(d["month"].astype(str).max()),
-              "近 5 年月末倍數分位（只用有效值）；AI 報告定目標價倍數用 p50", "data/derived/multiples_hist.parquet")
+              "近 5 年月末倍數分位（只用有效值）；AI 報告保守劇本倍數取 P25～P50", "data/derived/multiples_hist.parquet")
     safe("analysis/multiples_summary.json", multiples_summary_json)
     safe("analysis/eps_revision.json", lambda: ours_parq("eps_revision", "前瞻 EPS 隨月份的修正軌跡；n_est_q 為預估季數，event 標示滾動／異常"))
 
@@ -817,8 +817,8 @@ def build_brief(files: dict[str, bytes]) -> str:
         return f"{one('停損參考', 'stop')}；{one('支撐', 'sup_px')}；{one('壓力', 'res_px')}{tail}"
     L.append(row("價位", lv, "price_levels.json"))
 
-    # ---- 機械基準
-    L.append("\n## 機械基準（非雷達建議）")
+    # ---- 估值材料
+    L.append("\n## 估值材料（雷達模型的一種意見，不是目標價起點）")
 
     def base_lines():
         fp, tp = vc.get("fwd_prices"), vc.get("prices")
@@ -831,9 +831,9 @@ def build_brief(files: dict[str, bytes]) -> str:
         way = "前瞻" if use_fwd else ("淨值" if p.get("metric") == "pb" else "近四季")
         bn = str(p.get("base_name") or "")
         lab = bn if bn.startswith(way) else f"{way} {bn}"     # base_name 已含「前瞻」時不重複
-        out = [f"起點：雷達合理價（中）{f1(fair)}，較現價 {pct1((fair / price - 1) * 100)}",
+        out = [f"雷達合理價（中）：{f1(fair)}，較現價 {pct1((fair / price - 1) * 100)}",
                f"算法：{lab} {f1(float(p['base']))} × 倍數 {mu[1]}（{p.get('metric')}，窗口 {p.get('window')}）",
-               f"倍數區間（調整只能在此內）：便宜 {mu[0]}～偏貴 {mu[2]}"]
+               f"雷達倍數：便宜 {mu[0]}／合理 {mu[1]}／偏貴 {mu[2]}"]
         if not use_fwd and vc.get("fwd_note"):
             out.append(f"前瞻：未計算（{vc['fwd_note']}）")
         elif use_fwd and isinstance(tp, dict):
@@ -844,8 +844,7 @@ def build_brief(files: dict[str, bytes]) -> str:
         bl = base_lines()
     except Exception:  # noqa: BLE001
         bl = None
-    L.append(bl if bl is not None else f"起點：{_NODATA}（缺 val_card.json）")
-    L.append("評等門檻：≥+15% 買進、0～15% 中立、<0 減碼（由使用技能的 AI 判斷是否偏離此基準）")
+    L.append(bl if bl is not None else f"雷達合理價（中）：{_NODATA}（缺 val_card.json）")
 
     # ---- EPS 與倍數
     L.append("\n## EPS 與倍數")
