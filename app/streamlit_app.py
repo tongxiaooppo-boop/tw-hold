@@ -26,7 +26,7 @@ for _p in (str(REPO), str(REPO / "app")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from app import etf_view, refresh_window, report_view, swing_v2_view, val_inputs, val_view
+from app import etf_view, feature_view, refresh_window, report_view, swing_v2_view, val_inputs, val_view
 from screener import river, val_card
 
 LOCAL_ADVANCED = bool(os.environ.get("FINMIND_TOKEN")) or (REPO / ".env").exists()
@@ -970,6 +970,19 @@ a.thc-toplink:hover{border-color:var(--thc-soft);color:var(--thc-ink)!important;
 [class*="st-key-rp_md_"] blockquote p{margin:0;color:var(--thc-ink);}
 [class*="st-key-rp_md_"] ol > li{margin-bottom:.35rem;}
 [class*="st-key-rp_md_"] ol > li strong{color:var(--thc-accent);}
+/* 功能說明分頁（feature_view）：卡片兩欄、手機一欄 */
+.thc-feat-head h3{margin:0 0 .2rem;}
+.thc-feat-sub{font-size:.85rem;color:var(--thc-soft);margin-bottom:.8rem;}
+.thc-feat-flow{background:var(--thc-surface);border:1px solid var(--thc-line);border-radius:8px;padding:.8rem 1rem;margin-bottom:1rem;}
+.thc-feat-flow ol{margin:.4rem 0 0;padding-left:1.3rem;font-size:.9rem;line-height:1.6;color:var(--thc-ink);}
+.thc-feat-grid{display:grid;grid-template-columns:1fr 1fr;gap:.8rem;margin-bottom:1rem;}
+@media (max-width:640px){.thc-feat-grid{grid-template-columns:1fr;}}
+.thc-feat-card{background:var(--thc-surface);border:1px solid var(--thc-line);border-left:4px solid var(--thc-accent);
+  border-radius:8px;padding:.8rem 1rem;}
+.thc-feat-title{font-weight:700;font-size:1rem;color:var(--thc-ink);}
+.thc-feat-sum{font-size:.92rem;color:var(--thc-ink);margin:.3rem 0;}
+.thc-feat-items{margin:.3rem 0;padding-left:1.2rem;font-size:.86rem;line-height:1.55;color:var(--thc-soft);}
+.thc-feat-upd{font-size:.8rem;color:var(--thc-soft);margin-top:.5rem;padding-top:.4rem;border-top:1px solid var(--thc-line);}
 </style>
 """
 
@@ -4068,7 +4081,7 @@ def _macro_compass_page() -> None:
 APP_NAME = "股市雷達"          # repo 仍叫 tw-hold；網頁表頭用這個（非投顧語氣，2026-09-11 改名）
 # 2026-11-02 使用者：估值（含月營收的估值價差排序）有疑慮，月營收入口先關；程式保留，改 True 即恢復
 REVENUE_PAGE_ON = False
-NAV = [n for n in ["總經導航", "短線", "長波段", "價值", "定存", "估值排行", "月營收", "個股查詢", "多軌體檢", "ETF", "主動式 ETF", "回測報告"]
+NAV = [n for n in ["總經導航", "短線", "長波段", "價值", "定存", "估值排行", "月營收", "個股查詢", "多軌體檢", "ETF", "主動式 ETF", "回測報告", "功能說明"]
        if REVENUE_PAGE_ON or n != "月營收"]
 
 
@@ -4189,6 +4202,8 @@ def main() -> None:
         _active_etf_page()
     elif nav == "回測報告":      # 2026-11-28：研究報告在上、各分頁回測在下；原分頁不變
         report_view.render(st, BACKTEST_NOTES)
+    elif nav == "功能說明":
+        feature_view.render(st)
     else:
         _macro_compass_page()
 

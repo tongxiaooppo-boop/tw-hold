@@ -418,7 +418,7 @@ def test_回測報告分頁():
     sys.path.insert(0, "app")
     import streamlit_app as app
     from app import report_view
-    assert app.NAV[-1] == "回測報告"
+    assert app.NAV[-2:] == ["回測報告", "功能說明"]
     for _, fname, _ in report_view.REPORTS:
         assert (report_view.REPORT_DIR / fname).exists(), fname
     labels = [l for l, _ in report_view.app_backtests(app.BACKTEST_NOTES)]
