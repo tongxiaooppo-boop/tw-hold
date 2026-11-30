@@ -38,6 +38,9 @@ KNOWN_DIFFS = {
     "stale.upstream_bundle": "舊版看本機 data/upstream 檔案修改時間（雲端＝下載時間，沒意義）；"
                              "新版看本股 prices_adj 最後交易日距今 > STALE_PRICE_DAYS",
 }
+# README（v2 版）唯一要改的一句：legacy 原文 → 新文字（其餘一字不改；PROOF 會把舊檔的這句換掉再比）
+README_STALE_OLD = "或 bundle 超過 3 天未更新"
+README_STALE_NEW = "或本股最後交易日距今超過 4 天"
 
 # 產業別→官方產業指數名稱：整張從 export_pack.py 原樣搬來（32 列，key＝(market_type, industry)）
 INDUSTRY_INDEX: dict[tuple[str, str], str] = {}   # TODO(Sonnet)：照抄 export_pack.py 第 66–99 行
@@ -85,10 +88,20 @@ def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | Non
     - 讀 derived parquet 的地方（factors_value／deposit、multiples_hist、eps_revision 的 analysis 檔、checklist 的
       factor_row、stale 季別檢查）一律用 `paths.derived_parquet`；但 val_card（`val_inputs.card_inputs(..., bundle=bd)`）
       與 D["mh"]（`val_inputs.load_mh(code)`）照 app `_val_card`／`_stock_data` 用 val_inputs 預設目錄，不傳 paths。
+    - 讀 derived parquet（四檔）一律 `pd.read_parquet(p, filters=[("ticker", "==", code)])`（四檔 ticker 皆為無後綴字串，2026-11-30 查）
+      或等效 pyarrow filter，不准整張讀再篩（1GB RAM）；結果列順序須與 legacy 整張讀再篩相同（filter 保留檔內順序）。
     - bundle 讀取照 export_pack 用 `bundle_data`（模組預設 UPSTREAM）；`paths.upstream` 只給 bundle_data 沒包的直讀
       （company_basic、universe、per／revenue／income 給 peers）。
     - 代號不在 bundle（prices 與 financials 都空）→ 照樣回結果（大多數檔 missing），由 UI 決定要不要給下載。
     """
+    raise NotImplementedError
+
+
+def stale_price(last_price_date, now: datetime) -> dict | None:
+    """本股最後交易日（date／Timestamp／字串；None 或 NaT＝沒有價格）距 now 的台北日期 > STALE_PRICE_DAYS 個日曆日
+    → {"item": "upstream_bundle", "last_price_date": "YYYY-MM-DD", "note": "本股最後交易日距今超過 4 天"}；
+    沒有價格 → {"item": "upstream_bundle", "last_price_date": None, "note": "本股沒有價格資料"}；否則 None。
+    build_pack 用 prices_adj（bundle_data.prices 同一份）最後一列日期呼叫它，非 None 就 append 到 stale 最後。"""
     raise NotImplementedError
 
 

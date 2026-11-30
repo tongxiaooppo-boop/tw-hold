@@ -93,8 +93,32 @@ def test_build_pack_unknown_ticker_no_crash():
     assert "manifest.json" in r.files and r.missing
 
 
+def test_stale_price_boundary():
+    assert sp.stale_price("2026-11-26", NOW) is None                      # 4 天：不算落後
+    assert sp.stale_price("2026-11-25", NOW) == {
+        "item": "upstream_bundle", "last_price_date": "2026-11-25", "note": "本股最後交易日距今超過 4 天"}
+    assert sp.stale_price(None, NOW) == {
+        "item": "upstream_bundle", "last_price_date": None, "note": "本股沒有價格資料"}
+
+
+def test_readme_stale_sentence():
+    assert sp.README_STALE_OLD != sp.README_STALE_NEW
+
+
+@pytest.mark.skipif(not HAS_BUNDLE, reason="本機沒有 bundle")
+def test_build_pack_readme_uses_new_stale_rule():
+    r = sp.build_pack("2317", now=NOW)
+    txt = r.files["README.md"].decode("utf-8")
+    assert sp.README_STALE_NEW in txt and sp.README_STALE_OLD not in txt
+
+
 @pytest.mark.skipif(not HAS_BUNDLE, reason="本機沒有 bundle")
 def test_build_pack_no_streamlit_import():
+    import subprocess
     import sys
-    sp.build_pack("2317", now=NOW)
-    assert "streamlit" not in sys.modules or "app.streamlit_app" not in sys.modules
+    code = ("import sys; sys.path[:0]=[r'%s', r'%s']; from app import stock_pack as sp; "
+            "sp.build_pack('2317'); print('streamlit' in sys.modules)") % (REPO, REPO / "app")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8",
+                         cwd=str(REPO), timeout=300)
+    assert out.returncode == 0, out.stderr[-500:]
+    assert out.stdout.strip().splitlines()[-1] == "False"
