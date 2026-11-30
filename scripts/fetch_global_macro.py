@@ -15,7 +15,9 @@
 ⚠️ **黃金/白銀/BTC 刻意不收**——這幾樣是真的 24/7 交易，沒有「收盤」這個市場
 共識事件，硬取一個 UTC 時間點當「close」是假的，跟「只抓已完成收盤」的精神
 直接衝突（2026-09-13 使用者親自否決）。期貨（如 CL=F 原油）有真正的每日結算，
-邏輯上不受此限，但目前沒收——是完全不同的資產類別，混進「指數」段會很怪。
+邏輯上不受此限——2026-11-30 使用者要求加原油，收 WTI 近月期貨 `CL=F` 進 GAUGES
+（數字卡，不放「指數」段）。Yahoo 會把週日晚上開盤的盤中價掛成週日一列，見
+`_drop_weekend_futures`。
 
 ## 三種用途、一張長表
 
@@ -71,7 +73,8 @@ _ASIA_STALE_THRESHOLD_DAYS = {"^N225": 7, "^HSI": 7, "^KS11": 7}
 INDICES = {"^DJI": "道瓊", "^IXIC": "那斯達克", "^SOX": "費城半導體",
            "^N225": "日經225", "^HSI": "恆生指數", "^KS11": "韓國KOSPI"}
 GAUGES = {"^VIX": "VIX", "DX-Y.NYB": "美元指數",
-          "^IRX": "美債短天期(13週)", "^TNX": "美債10年", "^TYX": "美債長天期(30年)"}
+          "^IRX": "美債短天期(13週)", "^TNX": "美債10年", "^TYX": "美債長天期(30年)",
+          "CL=F": "WTI原油"}
 STOCKS = {"AAPL": "Apple", "MSFT": "Microsoft", "GOOGL": "Alphabet", "AMZN": "Amazon",
           "META": "Meta", "NVDA": "NVIDIA", "TSLA": "Tesla", "MU": "美光"}
 
@@ -98,6 +101,16 @@ def _drop_intraday_asia(df: pd.DataFrame, now_utc: datetime | None = None) -> pd
     return df[~bad].reset_index(drop=True)
 
 
+#: 期貨（23 小時盤）：Yahoo 日線把週日晚上 18:00（美東）開盤後的盤中價掛成「週日」一列
+#: （2026-11-30 實測 CL=F 有 2026-11-29 列）。週末日期一律丟掉，只留平日結算。
+_FUTURES_SYMBOLS = ("CL=F",)
+
+
+def _drop_weekend_futures(df: pd.DataFrame) -> pd.DataFrame:
+    bad = df["symbol"].isin(_FUTURES_SYMBOLS) & (df["date"].dt.weekday >= 5)
+    return df[~bad].reset_index(drop=True)
+
+
 def fetch() -> pd.DataFrame:
     raw = yf.download(list(ALL_SYMBOLS), period="2y", interval="1d",
                        progress=False, group_by="ticker", auto_adjust=True)
@@ -115,6 +128,7 @@ def fetch() -> pd.DataFrame:
     out = pd.concat(frames, ignore_index=True)
     out["date"] = pd.to_datetime(out["date"]).dt.tz_localize(None)
     out = _drop_intraday_asia(out)
+    out = _drop_weekend_futures(out)
     return out.sort_values(["symbol", "date"]).reset_index(drop=True)
 
 
@@ -181,6 +195,7 @@ def _retry_stale(df: pd.DataFrame, symbols: list[str]) -> pd.DataFrame:
     # 同一天同一檔以後蓋前——重試的資料排在 frames 後面，keep="last" 讓它贏。
     merged = merged.drop_duplicates(subset=["symbol", "date"], keep="last")
     merged = _drop_intraday_asia(merged)          # 重試抓的短天期序列一樣可能帶盤中價
+    merged = _drop_weekend_futures(merged)
     return merged.sort_values(["symbol", "date"]).reset_index(drop=True)
 
 #: 2026-11-16 Yahoo 日線三檔亞洲指數 Close 全是 NaN（被 dropna 丟掉、最新日停在前一個交易日），

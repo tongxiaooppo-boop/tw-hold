@@ -3310,7 +3310,7 @@ _US_STOCKS = [("AAPL", "Apple"), ("MSFT", "Microsoft"), ("GOOGL", "Alphabet"),
 #: (symbol, 名稱, 單位後綴)
 _US_GAUGES = [("^VIX", "VIX", ""), ("DX-Y.NYB", "美元指數", ""),
               ("^IRX", "美債短天期(13週)", "%"), ("^TNX", "美債10年", "%"),
-              ("^TYX", "美債長天期(30年)", "%")]
+              ("^TYX", "美債長天期(30年)", "%"), ("CL=F", "WTI原油", "")]
 
 
 def _us_quote_card(symbol: str, name: str, q: dict, fetched_at: str | None) -> str:
@@ -3938,7 +3938,7 @@ def _macro_compass_page() -> None:
         st.caption(_fetched)
 
     st.divider()
-    st.subheader("波動度／美債殖利率／匯率")
+    st.subheader("波動度／美債殖利率／匯率／原油")
     gauge_cards = [_gz_card(sym, name, gauge_close[sym], suffix=suf, stale=stale_map.get(sym))
                    for sym, name, suf in _US_GAUGES]
     st.markdown(f'<div class="gz-grid">{"".join(gauge_cards)}</div>', unsafe_allow_html=True)
@@ -3971,7 +3971,8 @@ def _macro_compass_page() -> None:
             "（國際機構慣例看200 日線）。日經/恆生/KOSPI 是亞股情緒領先指標，隔夜表現常直接"
             "影響台股開盤，跟道瓊/那斯達克/費半併在同一段。\n"
             "- **VIX／美元指數／美債殖利率**不是「市場」，沒有多空判斷，只有現值＋漲跌"
-            "（＋近一年分位；分位是分佈位置，不是「貴不貴」的判斷）。黃金/白銀/BTC 刻意"
+            "（＋近一年分位；分位是分佈位置，不是「貴不貴」的判斷）。**WTI原油**＝紐約"
+            "近月原油期貨（美元／桶，每天有結算價），換月時會有跳價。黃金/白銀/BTC 刻意"
             "不收——24/7 交易沒有「收盤」這個市場共識事件，跟這頁的精神衝突。\n"
             "- **七巨頭＋美光**維持「不幫個股打分」的立場，只顯示數字。\n"
             "- **資料源**：yfinance，每日一次，**絕不即時**。指數用已完成的收盤；"

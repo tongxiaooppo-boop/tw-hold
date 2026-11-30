@@ -212,3 +212,16 @@ def test_carry_forward_沒有舊檔_維持缺():
     df = _df([("^DJI", "2026-09-14", 1.0)])
     out, carried = _carry_forward(df, None, ["^TNX"])
     assert "^TNX" not in set(out["symbol"]) and carried == []
+
+
+def test_drop_weekend_futures_only_futures():
+    """CL=F 的週日列（週日晚上開盤的盤中價）要丟；平日列與非期貨的週末列不動。"""
+    from scripts.fetch_global_macro import _drop_weekend_futures
+    df = pd.DataFrame({
+        "symbol": ["CL=F", "CL=F", "CL=F", "^VIX"],
+        "date": pd.to_datetime(["2026-11-25", "2026-11-27", "2026-11-29", "2026-11-29"]),
+        "close": [83.68, 83.08, 83.30, 15.0],
+    })
+    out = _drop_weekend_futures(df)
+    assert list(zip(out["symbol"], out["date"].dt.strftime("%m-%d"))) == [
+        ("CL=F", "11-25"), ("CL=F", "11-27"), ("^VIX", "11-29")]
