@@ -81,7 +81,7 @@ def test_build_pack_layout():
     assert not any(Path(k).name in sp.SKIP_V2 for k in r.files)
     m = json.loads(r.files["manifest.json"].decode("utf-8"))
     assert m == r.manifest
-    assert m["pack_version"] == "v1.4" and m["ticker"] == "2317"
+    assert m["pack_version"] == "v1.5" and m["ticker"] == "2317"
     assert m["generated_at_taipei"] == "2026-11-30 18:00:00 (台北)"
     assert m["industry_index"] == {"market": "twse", "name": "其他電子類指數"}
     cl = json.loads(r.files["analysis/checklist.json"].decode("utf-8"))
@@ -190,14 +190,43 @@ def test_brief_sections_and_size(pack2317):
     assert any(f["file"] == "brief.md" and f["source"] == "build_brief" for f in pack2317.manifest["files"])
 
 
+def _brief_and_vc(files):
+    b = files["brief.md"].decode("utf-8")
+    vc = json.loads(files["analysis/val_card.json"].decode("utf-8"))["data"]
+    return b, vc
+
+
 @pytest.mark.skipif(not HAS_BUNDLE, reason="本機沒有 bundle")
-def test_brief_mechanical_base_2317(pack2317):
-    files = pack2317.files
-    eps = json.loads(files["analysis/val_card.json"].decode("utf-8"))["data"]["eps"]["fwd"]["eps"]
-    p50 = json.loads(files["analysis/multiples_summary.json"].decode("utf-8"))["data"]["pe_fwd"]["p50"]
-    x = f"{eps * p50:.1f}"
-    line = next(l for l in files["brief.md"].decode("utf-8").splitlines() if l.startswith("前瞻："))
-    assert f"= {x}" in line
+def test_brief_base_uses_radar_fair_2317(pack2317):
+    b, vc = _brief_and_vc(pack2317.files)
+    assert f"起點：雷達合理價（中）{vc['fwd_prices']['fair']:.1f}" in b
+
+
+@pytest.fixture(scope="module")
+def pack1810():
+    return sp.build_pack("1810", now=NOW, rule_version="abc1234")
+
+
+@pytest.mark.skipif(not HAS_BUNDLE, reason="本機沒有 bundle")
+def test_brief_base_pb_route_1810(pack1810):
+    b, vc = _brief_and_vc(pack1810.files)
+    assert f"起點：雷達合理價（中）{vc['prices']['fair']:.1f}" in b
+    algo = next(l for l in b.splitlines() if l.startswith("算法："))
+    assert "淨值" in algo and "每股淨值" in algo
+    assert "前瞻：未計算" in b
+
+
+@pytest.mark.skipif(not HAS_BUNDLE, reason="本機沒有 bundle")
+def test_brief_partial_none_1810(pack1810):
+    b = pack1810.files["brief.md"].decode("utf-8")
+    line = next(l for l in b.splitlines() if l.startswith("價位："))
+    assert "停損參考 12.9" in line and "缺 price_levels" not in b
+
+
+@pytest.mark.skipif(not HAS_BUNDLE, reason="本機沒有 bundle")
+def test_brief_eps_unstable_flag(pack1810, pack2317):
+    assert "⚠ EPS 不穩" in pack1810.files["brief.md"].decode("utf-8")
+    assert "⚠ EPS 不穩" not in pack2317.files["brief.md"].decode("utf-8")
 
 
 def test_brief_missing_files():

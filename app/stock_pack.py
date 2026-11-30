@@ -26,7 +26,7 @@ import pandas as pd
 
 _REPO = Path(__file__).resolve().parents[1]
 TPE = timezone(timedelta(hours=8))
-PACK_VERSION = "v1.4"
+PACK_VERSION = "v1.5"
 # v1.3 瘦身：只留最近 N 列（依日期排序後取尾）
 TRIM_ROWS = {"basis/prices_adj.csv": 250, "basis/per.csv": 250, "basis/chips.csv": 250, "basis/margin.csv": 120}
 REVENUE_MONTHS = 60     # basis/revenue.csv 只留最近 60 個月（依 month）
@@ -781,7 +781,7 @@ def build_brief(files: dict[str, bytes]) -> str:
     is_fin = None if not industry else ("金融" in str(industry))
 
     L: list[str] = []
-    L.append(f"# {code} {name} 股市雷達摘要（brief v1）".replace("  ", " "))
+    L.append(f"# {code} {name} 股市雷達摘要（brief v2）".replace("  ", " "))
     L.append("本摘要是股市雷達規則產出，不是官方資料，也不是投資建議。")
 
     # ---- 資料截止
@@ -792,7 +792,9 @@ def build_brief(files: dict[str, bytes]) -> str:
     L.append(row("財報季", lambda: dc.get("financials_quarter"), "manifest.json"))
     L.append(row("數據包", lambda: f"{mf['pack_version']}，產出 {mf['generated_at_taipei']}", "manifest.json"))
     kind = "金融業" if is_fin else ("非金融業" if is_fin is not None else "金融業與否" + _NODATA)
-    L.append(row("估值路徑", lambda: f"{vc['route']}（{kind}）", "val_card.json"))
+    dtype = (sc or {}).get("display_type")
+    kind2 = f"{dtype}；{kind}" if dtype else kind
+    L.append(row("估值路徑", lambda: f"{vc['route']}（{kind2}）", "val_card.json"))
 
     # ---- 價格與雷達估值
     L.append("\n## 價格與雷達估值")
@@ -806,30 +808,41 @@ def build_brief(files: dict[str, bytes]) -> str:
 
     def lv():
         rk = pl["risk_levels"]
-        return (f"停損參考 {f1(rk['stop'])}；支撐 {f1(rk['sup_px'])}；壓力 {f1(rk['res_px'])}"
-                f"（基準日 {pl['base_date']}）")
+
+        def one(label, key):
+            v = num(rk.get(key)) if isinstance(rk, dict) else None
+            return f"{label} {f1(v)}" if v is not None else f"{label} {_NODATA}"
+        bd = pl.get("base_date")
+        tail = f"（基準日 {bd}）" if bd else ""
+        return f"{one('停損參考', 'stop')}；{one('支撐', 'sup_px')}；{one('壓力', 'res_px')}{tail}"
     L.append(row("價位", lv, "price_levels.json"))
 
     # ---- 機械基準
     L.append("\n## 機械基準（非雷達建議）")
 
-    def base_fwd():
-        fwd = vc["eps"]["fwd"]
-        qs = [q["q"] for q in fwd["quarters"]]
-        eps = float(fwd["eps"])
-        p50 = float(ms["pe_fwd"]["p50"])
-        x = eps * p50
-        return (f"前瞻 EPS {f1(eps)}（期間 {qs[0]}–{qs[-1]}，含估計 {fwd['n_est']} 季）"
-                f"× pe_fwd P50 {f1(p50)} = {f1(x)}，較現價 {pct1((x / price - 1) * 100)}")
-
-    def base_ttm():
-        ttm = vc["eps"]["ttm"]
-        eps = float(ttm["eps"])
-        p50 = float(ms["pe"]["p50"])
-        x = eps * p50
-        return f"近四季 EPS {f1(eps)} × pe P50 {f1(p50)} = {f1(x)}，較現價 {pct1((x / price - 1) * 100)}"
-    L.append(row("前瞻", base_fwd, "val_card.json、multiples_summary.json"))
-    L.append(row("近四季", base_ttm, "val_card.json、multiples_summary.json"))
+    def base_lines():
+        fp, tp = vc.get("fwd_prices"), vc.get("prices")
+        use_fwd = isinstance(fp, dict)
+        p = fp if use_fwd else tp
+        if not isinstance(p, dict):
+            return None
+        fair = float(p["fair"])
+        mu = p["mults"]
+        way = "前瞻" if use_fwd else ("淨值" if p.get("metric") == "pb" else "近四季")
+        out = [f"起點：雷達合理價（中）{f1(fair)}，較現價 {pct1((fair / price - 1) * 100)}",
+               f"算法：{way} {p.get('base_name')} {f1(float(p['base']))} × 倍數 {mu[1]}（{p.get('metric')}，窗口 {p.get('window')}）",
+               f"倍數區間（調整只能在此內）：便宜 {mu[0]}～偏貴 {mu[2]}"]
+        if not use_fwd and vc.get("fwd_note"):
+            out.append(f"前瞻：未計算（{vc['fwd_note']}）")
+        elif use_fwd and isinstance(tp, dict):
+            tf = float(tp["fair"])
+            out.append(f"參考（近四季）：合理價 {f1(tf)}，較現價 {pct1((tf / price - 1) * 100)}")
+        return chr(10).join(out)
+    try:
+        bl = base_lines()
+    except Exception:  # noqa: BLE001
+        bl = None
+    L.append(bl if bl is not None else f"起點：{_NODATA}（缺 val_card.json）")
     L.append("評等門檻：≥+15% 買進、0～15% 中立、<0 減碼（由使用技能的 AI 判斷是否偏離此基準）")
 
     # ---- EPS 與倍數
@@ -845,6 +858,35 @@ def build_brief(files: dict[str, bytes]) -> str:
             parts.append(f"{d.year}Q{(d.month - 1) // 3 + 1} {float(r['eps']):.2f}")
         return "　".join(parts)
     L.append(row("近 8 季單季 EPS", eps8, "qf.csv"))
+
+    def eps_flag():
+        t = qf.dropna(subset=["eps"]).tail(8)
+        if len(t) < 2:
+            return None
+        vals = []
+        for _, r in t.iterrows():
+            d = pd.Timestamp(r["period_end"])
+            vals.append((f"{d.year}Q{(d.month - 1) // 3 + 1}", float(r["eps"])))
+        why = None
+        if any(v < 0 for _, v in vals):
+            why = "有虧損季"
+        else:
+            imax = max(range(len(vals)), key=lambda i: vals[i][1])
+            qmax, vmax = vals[imax]
+            rest = [v for i, (_, v) in enumerate(vals) if i != imax]
+            if rest:
+                med = float(pd.Series([abs(v) for v in rest]).median())
+                if (med > 0 and vmax > med * 3) or (med == 0 and vmax > max(rest) * 3):
+                    why = f"{qmax} 單季 {vmax:.2f} 遠高於其他季"
+        if why:
+            return f"⚠ EPS 不穩：{why}；可能有一次性損益或循環波動，目標價宜標低信心"
+        return None
+    try:
+        fl = eps_flag()
+    except Exception:  # noqa: BLE001
+        fl = None
+    if fl:
+        L.append(fl)
 
     def mult(k):
         m = ms[k]
