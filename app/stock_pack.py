@@ -829,8 +829,10 @@ def build_brief(files: dict[str, bytes]) -> str:
         fair = float(p["fair"])
         mu = p["mults"]
         way = "前瞻" if use_fwd else ("淨值" if p.get("metric") == "pb" else "近四季")
+        bn = str(p.get("base_name") or "")
+        lab = bn if bn.startswith(way) else f"{way} {bn}"     # base_name 已含「前瞻」時不重複
         out = [f"起點：雷達合理價（中）{f1(fair)}，較現價 {pct1((fair / price - 1) * 100)}",
-               f"算法：{way} {p.get('base_name')} {f1(float(p['base']))} × 倍數 {mu[1]}（{p.get('metric')}，窗口 {p.get('window')}）",
+               f"算法：{lab} {f1(float(p['base']))} × 倍數 {mu[1]}（{p.get('metric')}，窗口 {p.get('window')}）",
                f"倍數區間（調整只能在此內）：便宜 {mu[0]}～偏貴 {mu[2]}"]
         if not use_fwd and vc.get("fwd_note"):
             out.append(f"前瞻：未計算（{vc['fwd_note']}）")
@@ -867,19 +869,18 @@ def build_brief(files: dict[str, bytes]) -> str:
         for _, r in t.iterrows():
             d = pd.Timestamp(r["period_end"])
             vals.append((f"{d.year}Q{(d.month - 1) // 3 + 1}", float(r["eps"])))
-        why = None
+        whys = []
         if any(v < 0 for _, v in vals):
-            why = "有虧損季"
-        else:
-            imax = max(range(len(vals)), key=lambda i: vals[i][1])
-            qmax, vmax = vals[imax]
-            rest = [v for i, (_, v) in enumerate(vals) if i != imax]
-            if rest:
-                med = float(pd.Series([abs(v) for v in rest]).median())
-                if (med > 0 and vmax > med * 3) or (med == 0 and vmax > max(rest) * 3):
-                    why = f"{qmax} 單季 {vmax:.2f} 遠高於其他季"
-        if why:
-            return f"⚠ EPS 不穩：{why}；可能有一次性損益或循環波動，目標價宜標低信心"
+            whys.append("有虧損季")
+        imax = max(range(len(vals)), key=lambda i: vals[i][1])
+        qmax, vmax = vals[imax]
+        rest = [v for i, (_, v) in enumerate(vals) if i != imax]
+        if rest:
+            med = float(pd.Series([abs(v) for v in rest]).median())
+            if (med > 0 and vmax > med * 3) or (med == 0 and vmax > max(rest) * 3):
+                whys.append(f"{qmax} 單季 {vmax:.2f} 遠高於其他季")
+        if whys:
+            return f"⚠ EPS 不穩：{'、'.join(whys)}；可能有一次性損益或循環波動，目標價宜標低信心"
         return None
     try:
         fl = eps_flag()
