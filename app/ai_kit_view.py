@@ -23,7 +23,7 @@ def read_kit(key: str) -> str:
 
 
 def render_kit(code: str, files: dict[str, bytes] | None) -> None:
-    st.caption("簡易版：下載 A＋技能 A（免費 ChatGPT 也可以）。完整版：下載 B＋技能 B，可以接在簡易版同一個對話，也可以單獨開新對話。先看使用說明書。")
+    st.caption("簡易版：下載 A＋技能 A（免費 ChatGPT 也可以）。完整版：另開新對話，下載 B＋技能 B。兩種不要混用。先看使用說明書。")
 
     c1, c2 = st.columns([3, 1])
     with c1:

@@ -1,16 +1,14 @@
 ---
 name: tw-stock-report-full
-description: 用「股市雷達」完整數據包 zip（內含 brief.md 與 analysis/）當數據，聯網找法人、法說、新聞、產業等數據以外的佐證，替還沒持有、要自己下單的投資人寫台股個股報告：兩劇本目標價、最高買價、失效價、4 季檢查點、排雷、敏感度、report.json。完整版，可單獨用，也可接在技能 A 的簡易版後面。
+description: 用「股市雷達」完整數據包 zip（內含 brief.md 與 analysis/）當數據，聯網找法人、法說、新聞、產業等數據以外的佐證，替還沒持有、要自己下單的投資人寫台股個股報告：兩劇本目標價、最高買價、失效價、4 季檢查點、排雷、敏感度、report.json。完整版，新對話單獨使用（不接在技能 A 後面）。
 version: v4.0（2026-12-01，決策 t3/DECISION.md）
 ---
 
 # 台股個股分析技能 B：完整版 v4.0
 
-**本版額度**：搜尋 ≤15 次、開網頁 ≤8 篇（每頁只讀和題目有關的段落）；接在技能 A 之後時，這是**連同簡易版的累計上限**（簡易版已用的要扣掉），`usage` 也填累計。額度是上限，不是要用完；用完就停，缺的寫進出處欄「查不到」。
+**本版額度**：搜尋 ≤15 次、開網頁 ≤8 篇（每頁只讀和題目有關的段落）。額度是上限，不是要用完；用完就停，缺的寫進出處欄「查不到」。
 **輸入**：完整數據包 zip。先讀 `brief.md`；`analysis/` 選讀（`val_card.json`、`multiples_summary.json`、`eps_revision.json`、`price_levels.json`、`stock_class.json`）；`basis/qf.csv`、`basis/revenue.csv` 只在 brief 沒列出所需的季度或月份明細時才開，用來看趨勢；brief 已列的數字照用，不重算、不覆寫。不讀 `basis/` 的價格、籌碼長表（brief 已摘要）。
-**兩種用法**：
-- **新對話單獨用**：照下面全部規則從頭做，輸出簡易版 1–5 段＋完整版 6–12 段。
-- **接在技能 A 簡易版之後（同一個對話）**：已查到、已附網址的資料直接沿用，**不重查**；只補缺、加深。簡易版的數字只有找到新證據才改，改了寫「T 由 X 改為 Y，因為…」。輸出只寫 6–12 段；簡易版有數字被改的，把改後的那一段重寫一次。
+**用法**：新對話，只用本技能＋zip，從頭做完 1–12 段。不需要也不要先跑技能 A。
 
 <!-- 共用規則開始（技能 A、B 相同，改一邊要同步） -->
 ## 0. 分工與原則
@@ -66,7 +64,7 @@ version: v4.0（2026-12-01，決策 t3/DECISION.md）
 不寫評等、不給機率、不給張數或部位比例；匿名客戶不對應具名公司；產品營收占比不當市占率；金融業不寫毛利率、自由現金流；brief 的數字不另做表重述（只在推論裡引用）。
 <!-- 共用規則結束 -->
 
-## 6. 輸出：簡易版 1–5 段（單獨用時先寫；接在 A 之後依上面「兩種用法」）
+## 6. 輸出：先寫 1–5 段（格式同簡易版）
 1. **結論**（4 欄表：截至／看多久｜保守目標價 T｜最高買價 P｜失效價 S；表下寫現價位置、暫停或下修條件；樂觀價不放這裡）
 2. **兩劇本**（價｜算式｜前提｜出處；表下一行和雷達合理價比較）
 3. **買入**（S 兩個算法取低、P 算式、首批與加碼條件）
@@ -87,7 +85,7 @@ version: v4.0（2026-12-01，決策 t3/DECISION.md）
 ### report.json（鍵名、順序固定；價格單位元、百分比 12.3＝12.3%；沒有值填 null，不准刪鍵）
 ```json
 {
-  "meta": {"ticker":"","name":"","skill_version":"v4.0","mode":"standalone|after_a","brief_cutoff":{"price_asof":"","revenue_month":"","financial_quarter":""},"web_cutoff":"","horizon_months":12,"low_confidence":false,"low_conf_reason":""},
+  "meta": {"ticker":"","name":"","skill_version":"v4.0","brief_cutoff":{"price_asof":"","revenue_month":"","financial_quarter":""},"web_cutoff":"","horizon_months":12,"low_confidence":false,"low_conf_reason":""},
   "conclusion": {"price":null,"T":null,"P":null,"S":null,"position":"below_S|paused|in_range|above_range|no_buy_point","pause_reason":"","downgrade_trigger":""},
   "scenarios": {
     "conservative": {"price":null,"basis":"eps|bvps","base_value":null,"base_year":"","multiple":null,"multiple_source":"","premise":"","source":""},
