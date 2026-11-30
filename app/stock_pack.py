@@ -687,11 +687,11 @@ def to_zip(files: dict[str, bytes]) -> bytes:
 
 
 def zip_name(code: str, now: datetime | None = None) -> str:
-    """下載檔名：f"pack_{code}_{YYYYMMDD}.zip"（台北日期）。"""
+    """下載檔名：f"{code}_{YYYYMMDD}.zip"（使用者 11/30 要求去掉 pack_）（台北日期）。"""
     now = now or datetime.now(TPE)
     if now.tzinfo:
         now = now.astimezone(TPE)
-    return f"pack_{code}_{now:%Y%m%d}.zip"
+    return f"{code}_{now:%Y%m%d}.zip"
 
 
 def git_rule_version(repo: Path = _REPO) -> str:

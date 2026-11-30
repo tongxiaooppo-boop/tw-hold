@@ -36,7 +36,7 @@ def test_to_zip_deterministic():
 
 
 def test_zip_name():
-    assert sp.zip_name("2317", NOW) == "pack_2317_20261130.zip"
+    assert sp.zip_name("2317", NOW) == "2317_20261130.zip"
 
 
 def test_ensure_derived_refresh(tmp_path):
