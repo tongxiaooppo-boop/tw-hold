@@ -96,6 +96,7 @@ PAGES = [
             "股價、月營收、法人、融資券圖表",
             "估值速覽",
             "週線進場停損與大量區",
+            "可下載給 AI 用的數據包（zip）",
         ],
         "update": "跟清單同一份資料：每個交易日盤後；財報在公司申報後陸續進來",
         "workflows": ["tw-swing/publish_bundle.yml", "tw-swing/fin_fast.yml", "tw-hold/rebuild.yml"],
