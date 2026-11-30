@@ -1,0 +1,100 @@
+"""app/stock_pack.py 的測試（框架 Opus 2026-11-30；實作者不得改測試名稱與預期值，可補測試）。"""
+from __future__ import annotations
+
+import io
+import json
+import os
+import time
+import zipfile
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+from app import stock_pack as sp
+
+REPO = Path(__file__).resolve().parents[1]
+HAS_BUNDLE = (REPO / "data" / "upstream" / "prices_adj.parquet").exists()
+NOW = datetime(2026, 11, 30, 18, 0, tzinfo=sp.TPE)
+
+
+def test_industry_index_copied():
+    assert len(sp.INDUSTRY_INDEX) == 32
+    assert sp.INDUSTRY_INDEX[("twse", "其他電子業")] == "其他電子類指數"
+    assert all(m == "twse" for m, _ in sp.INDUSTRY_INDEX)
+
+
+def test_to_zip_deterministic():
+    files = {"b/x.csv": b"1", "a.json": "中".encode("utf-8")}
+    z1 = sp.to_zip(files)
+    time.sleep(1.1)
+    z2 = sp.to_zip(dict(reversed(list(files.items()))))
+    assert z1 == z2
+    with zipfile.ZipFile(io.BytesIO(z1)) as z:
+        assert z.namelist() == ["a.json", "b/x.csv"]
+        assert z.read("a.json").decode("utf-8") == "中"
+
+
+def test_zip_name():
+    assert sp.zip_name("2317", NOW) == "pack_2317_20261130.zip"
+
+
+def test_ensure_derived_refresh(tmp_path):
+    calls = []
+
+    def fake(url, dest):
+        calls.append(url.rsplit("/", 1)[1])
+        Path(dest).write_bytes(b"x")
+
+    got = sp.ensure_derived(tmp_path, fetch=fake)
+    assert sorted(calls) == sorted(sp.DERIVED_PARQUETS) and all(got.values())
+    calls.clear()
+    sp.ensure_derived(tmp_path, fetch=fake)            # 剛抓過 → 不重抓
+    assert calls == []
+    old = time.time() - (sp.REFRESH_HOURS * 3600 + 60)
+    os.utime(tmp_path / "factors_value.parquet", (old, old))
+    sp.ensure_derived(tmp_path, fetch=fake)            # 過期 → 只重抓那一檔
+    assert calls == ["factors_value.parquet"]
+
+
+def test_ensure_derived_keeps_old_on_failure(tmp_path):
+    p = tmp_path / "factors_value.parquet"
+    p.write_bytes(b"old")
+    old = time.time() - (sp.REFRESH_HOURS * 3600 + 60)
+    os.utime(p, (old, old))
+
+    def boom(url, dest):
+        Path(dest).write_bytes(b"half")
+        raise OSError("斷線")
+
+    got = sp.ensure_derived(tmp_path, fetch=boom)
+    assert p.read_bytes() == b"old" and got["factors_value.parquet"] is True
+    assert not list(tmp_path.glob("*.part"))
+
+
+@pytest.mark.skipif(not HAS_BUNDLE, reason="本機沒有 bundle")
+def test_build_pack_layout():
+    r = sp.build_pack("2317", now=NOW, rule_version="abc1234")
+    assert set(r.files) >= {"manifest.json", "README.md", "basis/prices_adj.csv", "analysis/checklist.json"}
+    assert not any(k.startswith(("raw/", "ours/")) for k in r.files)
+    assert not any(Path(k).name in sp.SKIP_V2 for k in r.files)
+    m = json.loads(r.files["manifest.json"].decode("utf-8"))
+    assert m == r.manifest
+    assert m["pack_version"] == "v1.2" and m["ticker"] == "2317"
+    assert m["generated_at_taipei"] == "2026-11-30 18:00:00 (台北)"
+    assert m["industry_index"] == {"market": "twse", "name": "其他電子類指數"}
+    cl = json.loads(r.files["analysis/checklist.json"].decode("utf-8"))
+    assert cl["rule_version"] == "tw-hold git abc1234"
+
+
+@pytest.mark.skipif(not HAS_BUNDLE, reason="本機沒有 bundle")
+def test_build_pack_unknown_ticker_no_crash():
+    r = sp.build_pack("0000", now=NOW)
+    assert "manifest.json" in r.files and r.missing
+
+
+@pytest.mark.skipif(not HAS_BUNDLE, reason="本機沒有 bundle")
+def test_build_pack_no_streamlit_import():
+    import sys
+    sp.build_pack("2317", now=NOW)
+    assert "streamlit" not in sys.modules or "app.streamlit_app" not in sys.modules
