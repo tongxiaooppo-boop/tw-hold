@@ -26,7 +26,7 @@ for _p in (str(REPO), str(REPO / "app")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from app import etf_view, feature_view, refresh_window, report_view, stock_pack, swing_v2_view, val_inputs, val_view
+from app import ai_kit_view, etf_view, feature_view, refresh_window, report_view, stock_pack, swing_v2_view, val_inputs, val_view
 from screener import river, val_card
 
 LOCAL_ADVANCED = bool(os.environ.get("FINMIND_TOKEN")) or (REPO / ".env").exists()
@@ -2550,19 +2550,18 @@ def _stock_page() -> None:
         _disclaimer()
         return
 
-    with st.expander("📦 下載 AI 數據包（給聯網 AI 寫個股報告用）"):
+    with st.expander("🤖 AI 分析師報告（數據包＋技能＋說明書）"):
         st.caption("股市雷達對這檔的分析（四軌體檢、估值卡、F-Score、價位、名單）＋畫圖底稿，壓成一個 zip。"
                    "內附 README 說明口徑；數字都是本系統產出，不是官方或建議。")
         if st.button("準備數據包", key=f"_pack_btn_{code}"):
             st.session_state["_pack_code"] = code
+        _kit_files = None
         if st.session_state.get("_pack_code") == code:
             try:
-                data = _stock_pack_zip(code, str(_taipei_today()))
-                # mime 用 octet-stream：Streamlit 1.60 對 application/zip 會丟掉檔名，Chrome 存成雜湊名（2026-11-30 Playwright 實測）
-                st.download_button("⬇️ 下載 zip", data, file_name=stock_pack.zip_name(code),
-                                   mime="application/octet-stream", key=f"_pack_dl_{code}")
+                _kit_files = _stock_pack_files(code, str(_taipei_today()))
             except Exception as e:  # noqa: BLE001
                 st.warning(f"數據包組不出來：{type(e).__name__}: {e}")
+        ai_kit_view.render_kit(code, _kit_files)
 
     name = code       # 圖表標題用
     stock_name = ((_factor_row("value", code) or _factor_row("deposit", code) or {}).get("name")
@@ -2668,12 +2667,12 @@ def _ensure_derived_factors() -> None:
 
 
 @st.cache_data(ttl=3600, max_entries=4, show_spinner="組數據包中（約 10–30 秒）…")
-def _stock_pack_zip(code: str, day: str) -> bytes:
-    """回 zip bytes（缺檔與原因寫在 zip 的 manifest.json，畫面不顯示）。day＝台北日期，只當快取鍵。"""
+def _stock_pack_files(code: str, day: str) -> dict[str, bytes]:
+    """回數據包檔案 dict（缺檔與原因寫在 zip 的 manifest.json，畫面不顯示）。day＝台北日期，只當快取鍵。"""
     _ensure_derived_factors()
     _ensure_valuation_multiples()
     res = stock_pack.build_pack(code, rule_version=stock_pack.git_rule_version())
-    return stock_pack.to_zip(res.files)
+    return res.files
 
 
 @st.cache_data(ttl=3600, show_spinner=False)

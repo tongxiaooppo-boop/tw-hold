@@ -1024,6 +1024,15 @@ def zip_name(code: str, now: datetime | None = None) -> str:
     return f"{code}_{now:%Y%m%d}.zip"
 
 
+def brief_name(code: str, day: str | None = None) -> str:
+    """摘要檔名：f"{code}_{YYYYMMDD}_brief.md"，日期寫法同 zip_name。day 給 YYYYMMDD 或 YYYY-MM-DD 字串可固定日期。"""
+    if day is None:
+        prefix = zip_name(code)[:-len(".zip")]
+    else:
+        prefix = f"{code}_{day.replace('-', '')}"
+    return f"{prefix}_brief.md"
+
+
 def git_rule_version(repo: Path = _REPO) -> str:
     """`git -C repo rev-parse --short HEAD`；失敗（雲端沒 git、timeout 5 秒）回 "unknown"。唯一准用 subprocess 的地方。"""
     import subprocess
