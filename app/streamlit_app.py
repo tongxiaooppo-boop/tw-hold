@@ -2558,10 +2558,11 @@ def _stock_page() -> None:
         if st.session_state.get("_pack_code") == code:
             try:
                 data, miss = _stock_pack_zip(code, str(_taipei_today()))
+                # mime 用 octet-stream：Streamlit 1.60 對 application/zip 會丟掉檔名，Chrome 存成雜湊名（2026-11-30 Playwright 實測）
                 st.download_button("⬇️ 下載 zip", data, file_name=stock_pack.zip_name(code),
-                                   mime="application/zip", key=f"_pack_dl_{code}")
+                                   mime="application/octet-stream", key=f"_pack_dl_{code}")
                 if miss:
-                    st.caption("這次缺：" + "、".join(miss))
+                    st.caption("這次沒附（原因也寫在 zip 的 manifest.json）：" + "；".join(miss))
             except Exception as e:  # noqa: BLE001
                 st.warning(f"數據包組不出來：{type(e).__name__}: {e}")
 
@@ -2670,11 +2671,15 @@ def _ensure_derived_factors() -> None:
 
 @st.cache_data(ttl=3600, max_entries=4, show_spinner="組數據包中（約 10–30 秒）…")
 def _stock_pack_zip(code: str, day: str) -> tuple[bytes, list[str]]:
-    """回 (zip bytes, missing 檔名)。day＝台北日期，只當快取鍵。"""
+    """回 (zip bytes, ["檔名（原因）", …])。day＝台北日期，只當快取鍵。"""
     _ensure_derived_factors()
     _ensure_valuation_multiples()
     res = stock_pack.build_pack(code, rule_version=stock_pack.git_rule_version())
-    return stock_pack.to_zip(res.files), res.missing
+    why = {f["file"]: str(f.get("reason", "")).removeprefix("RuntimeError: ")
+           for f in res.manifest.get("files", []) if f.get("status") == "missing"}
+    friendly = {"私有 PCF 快照中沒有該股持股列": "主動式 ETF 目前沒有持有這檔"}
+    miss = [f"{m}（{friendly.get(why.get(m, ''), why.get(m, '')) or '原因不明'}）" for m in res.missing]
+    return stock_pack.to_zip(res.files), miss
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
