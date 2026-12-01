@@ -204,6 +204,8 @@ def test_brief_base_uses_radar_fair_2317(pack2317):
     assert "評等門檻" not in b and "機械基準" not in b and "起點：" not in b
     ln = [l for l in b.splitlines() if l.startswith("雷達倍數：便宜 ")]
     assert len(ln) == 1 and "／合理 " in ln[0] and "／偏貴 " in ln[0]
+    fp = vc["fwd_prices"]
+    assert (f"雷達三價（主路徑，價格梯用這組）：便宜 {fp['cheap']:.1f}／合理 {fp['fair']:.1f}／偏貴 {fp['dear']:.1f}") in b
 
 
 @pytest.fixture(scope="module")

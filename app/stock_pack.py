@@ -928,7 +928,8 @@ def build_brief(files: dict[str, bytes]) -> str:
         way = "前瞻" if use_fwd else ("淨值" if p.get("metric") == "pb" else "近四季")
         bn = str(p.get("base_name") or "")
         lab = bn if bn.startswith(way) else f"{way} {bn}"     # base_name 已含「前瞻」時不重複
-        out = [f"雷達合理價（中）：{f1(fair)}，較現價 {pct1((fair / price - 1) * 100)}",
+        out = [f"雷達三價（主路徑，價格梯用這組）：便宜 {f1(float(p['cheap']))}／合理 {f1(fair)}／偏貴 {f1(float(p['dear']))}",
+               f"雷達合理價（中）：{f1(fair)}，較現價 {pct1((fair / price - 1) * 100)}",
                f"算法：{lab} {f1(float(p['base']))} × 倍數 {mu[1]}（{p.get('metric')}，窗口 {p.get('window')}）",
                f"雷達倍數：便宜 {mu[0]}／合理 {mu[1]}／偏貴 {mu[2]}"]
         if not use_fwd and vc.get("fwd_note"):
