@@ -40,7 +40,7 @@
 
 ## PROOF_CMD
 `cd D:\g\claude\tw-hold && python -m pytest tests/test_stock_pack.py -q`
-預期：全部 passed（現有數量＋6），0 failed。另外 Opus 會用 5493、3443、2881 實際產 brief 抽查。
+預期：35 passed、1 failed。開工前基準是 29 passed、1 failed；那 1 個是 `test_brief_partial_none_1810`，資料更新後停損參考從 12.9 變 13.5，與本任務無關，**不要修、不要動它**。另外 Opus 會用 5493、3443、2881 實際產 brief 抽查。
 
 ## 不准做的事
 - 不改其他檔；不改既有段落的數字算法；不加任何價格或估值計算。
