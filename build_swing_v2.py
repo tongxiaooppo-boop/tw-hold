@@ -119,6 +119,7 @@ def build(bundle_dir: Path | None = None, selfhost_dir: Path | None = None,
             "built_at": datetime.now(timezone(timedelta(hours=8))).isoformat(timespec="seconds"),
             "data_from": info["data_from"], "adj_last": info["adj_last"], "raw_last": info["raw_last"],
             "etf_last": info["etf_last"], "shares_last": info["shares_last"],
+            "raw_source": info["raw_source"],
             "capital": cap, "N": S.N,
             "filter": {"ma": S.RUN_KW["market_ma"], "close_0050": _num(close_0050, 2),
                        "ma_0050": _num(ma_0050, 2), "bear": bool(close_0050 < ma_0050)}}

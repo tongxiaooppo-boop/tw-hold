@@ -228,6 +228,58 @@ def test_load_prices_long_common_cutoff(tmp_path):
     assert pd.Timestamp(info["adj_last"]) > pd.Timestamp(info["asof"])
 
 
+def _write_merged(paths, px, drop_last=0, drop_cols=()):
+    """在 selfhost_dir 寫 raw_prices_merged.parquet（欄位同週收集；drop_last＝少幾個營業日）。"""
+    raw = px[["ticker", "market", "date", "raw_open", "raw_high", "raw_low", "raw_close", "value", "ref"]].copy()
+    raw = raw.rename(columns={"raw_open": "open", "raw_high": "high", "raw_low": "low", "raw_close": "close"})
+    raw["chg"] = raw["close"] - raw["ref"]
+    raw = raw.drop(columns=["ref", *drop_cols])
+    if drop_last:
+        raw = raw[raw.date <= raw.date.max() - pd.tseries.offsets.BDay(drop_last)]
+    raw.to_parquet(paths["selfhost_dir"] / "raw_prices_merged.parquet")
+    return raw
+
+
+def test_raw_merged_preferred(tmp_path):
+    """merged 最大日 > weekly → raw_source=merged、raw_last＝merged 最大日。"""
+    from screener.swing_v2 import live
+    px = make_long(n_days=40)
+    paths = write_inputs(tmp_path, px, drop_raw_last=2)
+    mg = _write_merged(paths, px)
+    df, info = live.load_prices_long(**paths)
+    assert info["raw_source"] == "merged"
+    assert info["raw_last"] == pd.Timestamp(mg["date"].max()).strftime("%Y-%m-%d")
+
+
+def test_raw_merged_older_falls_back(tmp_path):
+    """merged 最大日 < weekly → 退回週收集。"""
+    from screener.swing_v2 import live
+    px = make_long(n_days=40)
+    paths = write_inputs(tmp_path, px)
+    _write_merged(paths, px, drop_last=2)
+    df, info = live.load_prices_long(**paths)
+    assert info["raw_source"] == "weekly"
+
+
+def test_raw_merged_missing_cols_falls_back(tmp_path):
+    """merged 缺 chg → 退回週收集，不 raise。"""
+    from screener.swing_v2 import live
+    px = make_long(n_days=40)
+    paths = write_inputs(tmp_path, px, drop_raw_last=2)
+    _write_merged(paths, px, drop_cols=("chg",))
+    df, info = live.load_prices_long(**paths)
+    assert info["raw_source"] == "weekly"
+
+
+def test_raw_merged_absent_falls_back(tmp_path):
+    """沒有 merged 檔 → 週收集。"""
+    from screener.swing_v2 import live
+    px = make_long(n_days=40)
+    paths = write_inputs(tmp_path, px)
+    df, info = live.load_prices_long(**paths)
+    assert info["raw_source"] == "weekly"
+
+
 def test_load_prices_long_shares_ffill_and_fallback(tmp_path):
     """shares 只到第 10 天 → 之後各天沿用第 10 天的股數；完全沒有 shares 紀錄的代號用 universe.listed_shares。"""
     from screener.swing_v2 import live

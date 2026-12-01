@@ -5,14 +5,16 @@
 
 ## 輸入檔（路徑由參數給，預設值見常數）
 - `bundle_dir/prices_adj.parquet`：date, ticker, open, high, low, close（含息還原）, volume
-- `selfhost_dir/raw_prices.parquet`：ticker, market('TW'|'TWO'), date, open, high, low, close, volume, value（元）, chg
+- `selfhost_dir/raw_prices.parquet`：週收集原始價（必要檔）：ticker, market('TW'|'TWO'), date, open, high, low, close, volume, value（元）, chg
+- `selfhost_dir/raw_prices_merged.parquet`（選用，發佈層）：週收集＋每日 OpenAPI 合併後的原始價，欄位同上。
+  存在、欄位齊全、且最大日 ≥ 週收集最大日 → 讀它（info["raw_source"]="merged"）；否則退回週收集（"weekly"）並印 [WARN]。
 - `selfhost_dir/shares.parquet`：ticker, market, date, issued_shares, src（**停在 2026-11-06**，D04 已退排程 → 一律往後 ffill）
 - `universe_path`（bundle `fundamentals/universe.parquet`）：ticker, stock_name, industry, listed_shares …
 - `bundle_dir/revenue.parquet`：ticker, month('YYYY-MM' 字串), revenue, announced
 - `etf_dir/prices.parquet`＋`events.parquet`：0050 含息還原（同 bt/data.py load_0050）
 
-CI 取得 raw_prices／shares：`gh release download selfhost-data -R tongxiaooppo-boop/tw-hold-data -p raw_prices.parquet -p shares.parquet -D data/selfhost --clobber`
-（rebuild.yml 接線是下一輪，這輪不動 workflow）。
+CI 取得 raw_prices／shares：`gh release download selfhost-data -p raw_prices.parquet -p shares.parquet -D data/selfhost --clobber`；
+合併後原始價：`gh release download datapack-selfhost -p raw_prices_merged.parquet -D data/selfhost --clobber`（rebuild.yml 已接線）。
 """
 from __future__ import annotations
 
@@ -43,7 +45,7 @@ def load_prices_long(bundle_dir: Path = BUNDLE_DIR, selfhost_dir: Path = SELFHOS
     4. shares：每檔以 merge_asof(backward) 取 ≤ 當日最近一筆 issued_shares；完全沒有 shares 紀錄的代號，用 universe.listed_shares 填（常數）。
        兩者都沒有 → NaN（mcap NaN → 不進母體，正常）。
     5. 排序 (ticker, date)，reset_index。
-    info：{"adj_last": "YYYY-MM-DD", "raw_last": ..., "etf_last": ..., "asof": ..., "data_from": ..., "shares_last": ..., "n_tickers": int}
+    info：{"raw_source": "merged"|"weekly", "adj_last": "YYYY-MM-DD", "raw_last": ..., "etf_last": ..., "asof": ..., "data_from": ..., "shares_last": ..., "n_tickers": int}
 
     已知與回測的差異（不修，記在這裡）：shares 停在 11/06 往後 ffill；尾端停牌的持股會被引擎當下市結算（bt 原行為）；
     ADX 的 ewm 從 2023-08 起算（bt 從 2013 起），靠 parity B 量化；
@@ -73,7 +75,20 @@ def load_prices_long(bundle_dir: Path = BUNDLE_DIR, selfhost_dir: Path = SELFHOS
     adj = adj[adj["ticker"].str.fullmatch(r"\d{4}")]
     adj["date"] = pd.to_datetime(adj["date"]).astype("datetime64[ns]")
 
-    raw = _read(raw_p, ["ticker", "market", "date", "open", "high", "low", "close", "value", "chg"]).copy()
+    raw_cols = ["ticker", "market", "date", "open", "high", "low", "close", "value", "chg"]
+    raw = _read(raw_p, raw_cols).copy()
+    raw_source = "weekly"
+    mg_p = Path(selfhost_dir) / "raw_prices_merged.parquet"
+    mg = None
+    if mg_p.exists():
+        try:
+            mg = _read(mg_p, raw_cols).copy()
+        except MissingInput:
+            mg = None  # 缺必要欄位視同缺
+    if mg is not None and len(mg) and pd.to_datetime(mg["date"]).max() >= pd.to_datetime(raw["date"]).max():
+        raw, raw_source = mg, "merged"
+    else:
+        print("[WARN] 合併原始價缺或較舊，改用週收集")
     raw["ticker"] = raw["ticker"].astype(str)
     raw = raw[raw["ticker"].str.fullmatch(r"\d{4}")]
     raw["date"] = pd.to_datetime(raw["date"]).astype("datetime64[ns]")
@@ -108,7 +123,7 @@ def load_prices_long(bundle_dir: Path = BUNDLE_DIR, selfhost_dir: Path = SELFHOS
     fmt = lambda t: pd.Timestamp(t).strftime("%Y-%m-%d")
     info = {"adj_last": fmt(adj_last), "raw_last": fmt(raw_last), "etf_last": fmt(etf_last),
             "asof": fmt(asof), "data_from": fmt(px["date"].min()), "shares_last": fmt(sh["date"].max()),
-            "n_tickers": int(px["ticker"].nunique())}
+            "n_tickers": int(px["ticker"].nunique()), "raw_source": raw_source}
     return px, info
 
 
