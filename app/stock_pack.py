@@ -801,7 +801,7 @@ def build_brief(files: dict[str, bytes]) -> str:
     is_fin = None if not industry else ("金融" in str(industry))
 
     L: list[str] = []
-    L.append(f"# {code} {name} 股市雷達摘要（brief v3）".replace("  ", " "))
+    L.append(f"# {code} {name} 股市雷達摘要（brief v4）".replace("  ", " "))
     L.append("本摘要是股市雷達規則產出，不是官方資料，也不是投資建議。")
 
     # ---- 資料截止
@@ -978,6 +978,102 @@ def build_brief(files: dict[str, bytes]) -> str:
     if not is_fin:
         L.append(row("自由現金流（億元）", lambda: f"{num(last_qf()['ttm_fcf']) / 1e8:.1f}", "qf.csv"))
 
+    # ---- 獲利來源與現金流（v4）
+    L.append("\n## 獲利來源與現金流（近 8 季）")
+
+    def _q8():
+        t = qf.dropna(subset=["eps"]).tail(8)
+        if t.empty:
+            return None
+        return [(f"{pd.Timestamp(r['period_end']).year}Q{(pd.Timestamp(r['period_end']).month - 1) // 3 + 1}", r)
+                for _, r in t.iterrows()]
+
+    def _col(r, c):
+        return num(r[c]) if c in r.index else None
+
+    def nonop():
+        if is_fin:
+            return "不適用（金融業）"
+        q = _q8()
+        if q is None:
+            return None
+        cells, hi = [], []
+        for lab, r in q:
+            p, o = _col(r, "pretax_income"), _col(r, "op_income")
+            if p is None or o is None or p <= 0:
+                cells.append(f"{lab} —")
+                continue
+            v = (p - o) / p * 100
+            cells.append(f"{lab} {v:.1f}%")
+            if abs(v) >= 30:
+                hi.append(lab)
+        s = "　".join(cells)
+        if hi:
+            s += f"\n⚠ 業外占比高：{'、'.join(hi)}（≥30%），這幾季 EPS 變動可能來自業外，不是本業"
+        return s
+    L.append(row("近 8 季業外占稅前", nonop, "qf.csv"))
+
+    def parent_share():
+        q = _q8()
+        if q is None:
+            return None
+        cells, lo = [], []
+        for lab, r in q:
+            n, p = _col(r, "net_income"), _col(r, "ni_parent")
+            if n is None or p is None or n <= 0:
+                cells.append(f"{lab} —")
+                continue
+            v = p / n * 100
+            cells.append(f"{lab} {v:.1f}%")
+            if v < 80:
+                lo.append(lab)
+        s = "　".join(cells)
+        if lo:
+            s += f"\n⚠ 歸母占比低於 80% 的季：{'、'.join(lo)}；合併淨利有一部分屬子公司少數股東，推估 EPS 要乘歸母占比"
+        return s
+    L.append(row("近 8 季歸母占合併淨利", parent_share, "qf.csv"))
+
+    def shares():
+        q = _q8()
+        if q is None:
+            return None
+        caps = [(lab, _col(r, "capital_stock")) for lab, r in q]
+        caps = [(lab, v) for lab, v in caps if v is not None]
+        if not caps:
+            return None
+        s = f"股本 {caps[-1][1] / 1e8:.2f} 億元；"
+        sh = None
+        for lab, r in reversed(q):
+            e, p = _col(r, "eps"), _col(r, "ni_parent")
+            if e is not None and abs(e) >= 0.1 and p is not None:
+                sh = (lab, p / e)
+                break
+        s += f"加權股數約 {sh[1] / 1e8:.4f} 億股（{sh[0]} 歸母淨利÷EPS）" if sh else "加權股數 無資料"
+        vals = [v for _, v in caps]
+        if max(vals) > 0 and (max(vals) - min(vals)) / max(vals) > 0.005:
+            s += f"\n⚠ 近 8 季股本變動：{vals[0] / 1e8:.2f}→{vals[-1] / 1e8:.2f} 億元，可能有現增、減資或股票股利"
+        return s
+    L.append(row("股本與股數", shares, "qf.csv"))
+
+    def cash(free):
+        if is_fin:
+            return "不適用（金融業）"
+        q = _q8()
+        if q is None:
+            return None
+        cells = []
+        for lab, r in q:
+            o = _col(r, "ocf_net")
+            if o is None:
+                o = _col(r, "ocf")
+            if free:
+                cx = _col(r, "capex")
+                o = None if o is None or cx is None else o - abs(cx)
+            cells.append(f"{lab} {'—' if o is None else f'{o / 1e8:.1f}'}")
+        return "　".join(cells)
+    L.append(row("近 8 季單季營業現金流（億元）", lambda: cash(False), "qf.csv"))
+    L.append(row("近 8 季單季自由現金流（億元）", lambda: cash(True), "qf.csv"))
+
     # ---- 雷達體檢
     L.append("\n## 雷達體檢")
     ck = jd("analysis/checklist.json")
@@ -1105,7 +1201,7 @@ def build_brief(files: dict[str, bytes]) -> str:
     # ---- 讀法
     L.append("\n## 讀法")
     L.append("AI 報告只需要本摘要＋技能 A；同一包的 analysis/、basis/ 是原始數據，供使用者自行查核。")
-    L.append("各段數字的來源檔：價格與估值＝val_card、price_levels；倍數＝multiples_summary；EPS 與獲利＝qf；營收＝revenue；"
+    L.append("各段數字的來源檔：價格與估值＝val_card、price_levels；倍數＝multiples_summary；EPS 與獲利＝qf；獲利來源與現金流＝qf；營收＝revenue；"
              "體檢＝checklist、fscore、stock_class、list_status；籌碼＝chips、margin；市場＝market；"
              "基本資料＝manifest；股利＝dividend_recent；同業＝peers；時程＝manifest 推算。")
     txt = "\n".join(L) + "\n"

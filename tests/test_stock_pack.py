@@ -172,7 +172,7 @@ def test_build_pack_v13_layout():
 
 
 _BRIEF_HEADS = ["## 資料截止", "## 基本資料", "## 價格與雷達估值", "## 雷達三價算法（照抄，不是目標價）", "## EPS 與倍數", "## 營收（近 13 個月）",
-                "## 獲利品質（近四季）", "## 雷達體檢", "## 籌碼（近 20 交易日）", "## 市場（近 1 個月）", "## 股利與除權息",
+                "## 獲利品質（近四季）", "## 獲利來源與現金流（近 8 季）", "## 雷達體檢", "## 籌碼（近 20 交易日）", "## 市場（近 1 個月）", "## 股利與除權息",
                 "## 同業（官方產業別市值前 5，機械挑選，不代表真正競品）", "## 接下來的公布時程（法定期限）", "## 讀法"]
 
 
@@ -185,7 +185,7 @@ def pack2317():
 def test_brief_sections_and_size(pack2317):
     b = pack2317.files["brief.md"].decode("utf-8")
     pos = [b.index(h) for h in _BRIEF_HEADS]
-    assert pos == sorted(pos) and b.count("\n## ") == 14
+    assert pos == sorted(pos) and b.count("\n## ") == 15
     assert len(b) <= sp.BRIEF_MAX_CHARS
     assert "本摘要是股市雷達規則產出，不是官方資料，也不是投資建議。" in b
     assert any(f["file"] == "brief.md" and f["source"] == "build_brief" for f in pack2317.manifest["files"])
@@ -267,7 +267,7 @@ def _v3_files(market="twse", industry="其他電子業", rev_month="2026-10", fi
 
 def test_brief_v3_basic_info():
     b = sp.build_brief(_v3_files(market="tpex"))
-    assert "市場別：上櫃" in b and "Yahoo 代號：5493.TWO" in b and "股市雷達摘要（brief v3）" in b
+    assert "市場別：上櫃" in b and "Yahoo 代號：5493.TWO" in b and "股市雷達摘要（brief v4）" in b
     b2 = sp.build_brief(_v3_files(market="twse"))
     assert "市場別：上市" in b2 and "Yahoo 代號：5493.TW" in b2 and "市值：31 億元（市值排名 900）" in b2
 
@@ -323,3 +323,55 @@ def test_brief_v3_missing_new_files():
     b = sp.build_brief(_v3_files())
     assert "近年現金股利：無資料（缺 dividend_recent.csv）" in b
     assert "同業：無資料（缺 peers.csv）" in b
+
+
+# ---------------- brief v4（獲利來源與現金流）----------------
+def _v4(rows, **kw):
+    return sp.build_brief(_v3_files(extra={"basis/qf.csv": pd.DataFrame(rows)}, **kw))
+
+
+def _line(b, head):
+    return next(l for l in b.splitlines() if l.startswith(head))
+
+
+def test_brief_v4_nonop_share():
+    b = _v4([{"period_end": "2026-03-31", "eps": 1.0, "pretax_income": 100, "op_income": 60},
+             {"period_end": "2026-06-30", "eps": 1.0, "pretax_income": 0, "op_income": 5}])
+    ln = _line(b, "近 8 季業外占稅前：")
+    assert "40.0%" in ln and "2026Q2 —" in ln
+    assert "⚠ 業外占比高：2026Q1" in b
+
+
+def test_brief_v4_parent_share():
+    b = _v4([{"period_end": "2026-03-31", "eps": 1.0, "net_income": 100, "ni_parent": 50}])
+    assert "50.0%" in _line(b, "近 8 季歸母占合併淨利：") and "⚠ 歸母占比低於 80% 的季：2026Q1" in b
+    b2 = _v4([{"period_end": "2026-03-31", "eps": 1.0, "net_income": 100, "ni_parent": 90}])
+    assert "⚠ 歸母占比低於 80% 的季" not in b2
+
+
+def test_brief_v4_shares():
+    b = _v4([{"period_end": "2026-06-30", "eps": 2.24, "ni_parent": 97984000, "capital_stock": 436892000},
+             {"period_end": "2026-09-30", "eps": 0.01, "ni_parent": 1000000, "capital_stock": 436892000}])
+    assert "股本 4.37 億元" in b and "加權股數約 0.4374 億股" in b
+
+
+def test_brief_v4_capital_change_flag():
+    b = _v4([{"period_end": "2026-03-31", "eps": 1.0, "capital_stock": 400000000},
+             {"period_end": "2026-06-30", "eps": 1.0, "capital_stock": 440000000}])
+    assert "⚠ 近 8 季股本變動：4.00→4.40 億元" in b
+
+
+def test_brief_v4_cashflow():
+    b = _v4([{"period_end": "2026-03-31", "eps": 1.0, "ocf_net": 182437000, "capex": -71964000},
+             {"period_end": "2026-06-30", "eps": 1.0, "ocf_net": None, "ocf": 182437000, "capex": -71964000}])
+    assert "2026Q1 1.8" in _line(b, "近 8 季單季營業現金流（億元）：")
+    assert "2026Q1 1.1" in _line(b, "近 8 季單季自由現金流（億元）：")
+    assert "2026Q2 1.8" in _line(b, "近 8 季單季營業現金流（億元）：")
+
+
+def test_brief_v4_financial_na():
+    b = _v4([{"period_end": "2026-03-31", "eps": 1.0, "pretax_income": 100, "op_income": 60, "net_income": 100,
+              "ni_parent": 90, "ocf_net": 1e8, "capex": -1e7}], industry="金融保險業")
+    assert "近 8 季業外占稅前：不適用（金融業）" in b
+    assert "近 8 季單季營業現金流（億元）：不適用（金融業）" in b and "近 8 季單季自由現金流（億元）：不適用（金融業）" in b
+    assert "90.0%" in _line(b, "近 8 季歸母占合併淨利：")
