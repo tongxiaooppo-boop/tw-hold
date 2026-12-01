@@ -2671,7 +2671,7 @@ def _stock_pack_files(code: str, day: str) -> dict[str, bytes]:
     """回數據包檔案 dict（缺檔與原因寫在 zip 的 manifest.json，畫面不顯示）。day＝台北日期，只當快取鍵。"""
     _ensure_derived_factors()
     _ensure_valuation_multiples()
-    res = stock_pack.build_pack(code, rule_version=stock_pack.git_rule_version())
+    res = stock_pack.build_pack(code, rule_version=stock_pack.git_rule_version(), news_fetch=stock_pack.fetch_gnews)
     return res.files
 
 

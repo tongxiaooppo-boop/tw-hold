@@ -185,7 +185,7 @@ def pack2317():
 def test_brief_sections_and_size(pack2317):
     b = pack2317.files["brief.md"].decode("utf-8")
     pos = [b.index(h) for h in _BRIEF_HEADS]
-    assert pos == sorted(pos) and b.count("\n## ") == 16
+    assert pos == sorted(pos) and b.count("\n## ") == 17
     assert len(b) <= sp.BRIEF_MAX_CHARS
     assert "本摘要是股市雷達規則產出，不是官方資料，也不是投資建議。" in b
     assert any(f["file"] == "brief.md" and f["source"] == "build_brief" for f in pack2317.manifest["files"])
@@ -267,7 +267,7 @@ def _v3_files(market="twse", industry="其他電子業", rev_month="2026-10", fi
 
 def test_brief_v3_basic_info():
     b = sp.build_brief(_v3_files(market="tpex"))
-    assert "市場別：上櫃" in b and "Yahoo 代號：5493.TWO" in b and "股市雷達摘要（brief v4）" in b
+    assert "市場別：上櫃" in b and "Yahoo 代號：5493.TWO" in b and "股市雷達摘要（brief v5）" in b
     b2 = sp.build_brief(_v3_files(market="twse"))
     assert "市場別：上市" in b2 and "Yahoo 代號：5493.TW" in b2 and "市值：31 億元（市值排名 900）" in b2
 
@@ -436,3 +436,59 @@ def test_brief_news_short_coverage():
 def test_brief_news_missing():
     b = sp.build_brief(_v3_files())
     assert "缺 material_news" in b
+
+
+# ---------------- brief v5（Google News 標題／年度 FCF）----------------
+def _rss(items):
+    body = "".join(f"<item><title>{t}</title><link>http://x/{i}</link><pubDate>{d}</pubDate><source>{s}</source></item>"
+                   for i, (t, d, s) in enumerate(items))
+    return f"<rss><channel>{body}</channel></rss>".encode("utf-8")
+
+
+def test_gnews_parse_basic():
+    items = [("鴻海大漲 - 經濟日報", "Thu, 20 Nov 2026 02:00:00 GMT", "經濟日報"),
+             ("重複標題 - 工商時報", "Wed, 19 Nov 2026 02:00:00 GMT", "工商時報"),
+             ("重複標題 - 工商時報", "Tue, 18 Nov 2026 02:00:00 GMT", "工商時報"),
+             ("太舊的新聞 - 聯合報", "Fri, 30 Oct 2026 02:00:00 GMT", "聯合報")]   # 31 天前
+    df, meta = sp.fetch_gnews("2317", "鴻海", now=NOW, opener=lambda u, t: _rss(items))
+    assert list(df.columns) == ["date", "title", "source", "link"]
+    assert list(df["title"]) == ["鴻海大漲", "重複標題"] and list(df["date"]) == ["2026-11-20", "2026-11-19"]
+    assert meta["status"] == "ok" and meta["n"] == 2 and "2317" in meta["query"]
+
+
+def test_gnews_fail_no_raise():
+    def boom(u, t):
+        raise TimeoutError("x")
+    df, meta = sp.fetch_gnews("2317", "鴻海", now=NOW, opener=boom)
+    assert df is None and meta["status"] == "未取得" and meta["reason"] == "TimeoutError"
+
+
+def test_pack_gnews_disabled_by_default():
+    r = sp.build_pack("2317", now=NOW)
+    assert "basis/gnews.csv" not in r.files and r.manifest["gnews"]["status"].startswith("未抓")
+    assert "新聞：未取得" in r.files["brief.md"].decode("utf-8")
+
+
+def test_pack_gnews_injected():
+    df = pd.DataFrame([["2026-11-20", "鴻海大漲", "經濟日報", "http://x/1"]], columns=["date", "title", "source", "link"])
+    meta = {"status": "ok", "query": "鴻海 2317 when:30d", "fetched_at": "2026-11-30T18:00", "n": 1}
+    r = sp.build_pack("2317", now=NOW, news_fetch=lambda c, n, now: (df, meta))
+    assert "basis/gnews.csv" in r.files
+    b = r.files["brief.md"].decode("utf-8")
+    sec = b.split("## 新聞標題")[1].split("## 同業")[0]
+    assert "- 2026-11-20｜鴻海大漲｜經濟日報" in sec and "http" not in sec
+
+
+def test_brief_annual_fcf():
+    rows = [{"period_end": "2023-12-31", "eps": 1.0, "ttm_fcf": 1.2e9},
+            {"period_end": "2024-12-31", "eps": 1.0, "ttm_fcf": -4.5e8},
+            {"period_end": "2025-12-31", "eps": 1.0, "ttm_fcf": 8e8}]
+    ln = _line(_v4(rows), "近 3 年年度自由現金流（億元）：")
+    assert "2023 12.0" in ln and "2024 -4.5" in ln and "2025 8.0" in ln and "⚠ 未滿 3 年皆為正" in ln
+    rows[1]["ttm_fcf"] = 4.5e8
+    assert "；3 年皆為正" in _line(_v4(rows), "近 3 年年度自由現金流（億元）：")
+
+
+def test_brief_annual_fcf_financial():
+    b = _v4([{"period_end": "2025-12-31", "eps": 1.0, "ttm_fcf": 1e9}], industry="金融保險業")
+    assert "近 3 年年度自由現金流（億元）：不適用（金融業）" in b

@@ -136,6 +136,45 @@ def ensure_derived(derived: Path | None = None, now: float | None = None, fetch=
     return got
 
 
+def fetch_gnews(code: str, name: str, *, now: datetime, timeout: float = 5.0, opener=None):
+    """產包當下即時抓 Google News RSS（近 30 天、最多 15 則）。回 (DataFrame|None, meta)；逾時 5 秒不重試，任何例外不丟出。
+    `opener(url, timeout) -> bytes` 可注入（測試用），預設 urllib.request。"""
+    import urllib.parse
+    import urllib.request
+    import xml.etree.ElementTree as ET
+    from email.utils import parsedate_to_datetime
+    q = f"{name} {code} when:30d"
+    try:
+        url = ("https://news.google.com/rss/search?q=" + urllib.parse.quote(q)
+               + "&hl=zh-TW&gl=TW&ceid=TW:zh-Hant")
+        if opener is None:
+            def opener(u, t):
+                req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
+                with urllib.request.urlopen(req, timeout=t) as resp:
+                    return resp.read()
+        root = ET.fromstring(opener(url, timeout))
+        today = now.astimezone(TPE).date()
+        start = today - timedelta(days=30)
+        rows, seen = [], set()
+        for it in root.findall("./channel/item"):
+            title = (it.findtext("title") or "").strip()
+            link = (it.findtext("link") or "").strip()
+            src = (it.findtext("source") or "").strip()
+            pub = parsedate_to_datetime(it.findtext("pubDate") or "")
+            d = (pub.astimezone(TPE) if pub.tzinfo else pub.replace(tzinfo=timezone.utc).astimezone(TPE)).date()
+            if src and title.endswith(" - " + src):
+                title = title[: -len(" - " + src)].rstrip()
+            if d < start or d > today or title in seen:
+                continue
+            seen.add(title)
+            rows.append((d.strftime("%Y-%m-%d"), title, src, link))
+        rows.sort(key=lambda r: r[0], reverse=True)
+        df = pd.DataFrame(rows[:15], columns=["date", "title", "source", "link"])
+        return df, {"status": "ok", "query": q, "fetched_at": now.astimezone(TPE).strftime("%Y-%m-%dT%H:%M"), "n": int(len(df))}
+    except Exception as e:  # noqa: BLE001
+        return None, {"status": "未取得", "reason": type(e).__name__, "query": q}
+
+
 def _nl(s: str) -> bytes:
     """文字檔換行照平台（與 legacy 腳本 Path.write_text／to_csv 的行為一致：Windows＝CRLF、Linux＝LF）。"""
     return s.replace("\n", os.linesep).encode("utf-8")
@@ -178,19 +217,19 @@ def _readme(code: str, now_tpe: str, qf_ok: bool) -> str:
 - `manifest.stale`：本包資料落後提示。非空代表因子表財報季比 basis 最新財報舊，{README_STALE_NEW}；空陣列＝無落後。`manifest.industry_index` 為該股所屬產業指數名稱（對不到為 null）。
 
 ## 二、basis/ ——底稿（分析用到、外面拿不到或口徑不同的原始資料）
-`prices_adj`（本系統還原價，最近 250 交易日）、`qf`（已拆單季、TTM、比率）、`per`（最近 250 交易日）、`revenue`（最近 60 個月）、`chips`（最近 250 交易日）、`margin`（最近 120 交易日）、`peers`、`dividend_recent`（最近 5 筆現金股利與除息日）、`news`（近 365 天重大訊息主旨）、`pcf`。
+`prices_adj`（本系統還原價，最近 250 交易日）、`qf`（已拆單季、TTM、比率）、`per`（最近 250 交易日）、`revenue`（最近 60 個月）、`chips`（最近 250 交易日）、`margin`（最近 120 交易日）、`peers`、`dividend_recent`（最近 5 筆現金股利與除息日）、`news`（近 365 天重大訊息主旨）、`gnews`（Google News 標題，產包當下抓）、`pcf`。
 1. **時間四種，不要混**：①交易日（價、PER、籌碼、融資券）；②營收所屬月（`revenue.csv` 的 `month`）；③財報季（`period_end`＝季末日）；④資料產出時間（上方，台北）。`revenue.csv` 的 `announced` 是**抓取日，不是公布日**。
 2. **單位**：法人買賣（`chips.csv`）是**股**；融資券（`margin.csv`）是**張**（1 張＝1000 股）；成交量是股；財報與營收金額是**元**；`qf.csv` 比率是比例（0.12＝12%）；`peers.csv` 的 `_pct` 欄與殖利率是百分比數字。
 3. **還原**：`prices_adj.csv` 是還原價（含除權息並補正分割／面額變更），適合算報酬均線；日線只留最近 250 交易日（長期價格看 `multiples_hist` 的 `price_adj`）。
 4. **現金流**：官方原值是年初累計；{"`qf.csv` 已差分成單季並算好近四季（TTM）。`cash_carried=True` 表示該季現金流沿用前季。" if qf_ok else "本版未附 qf，請自行由三表差分。"}
 5. **金融業**的毛利率與自由現金流無意義；qf 計算未傳入金融股清單，金融股的 FCF 欄不可用。
 6. 財報與營收是官方 MOPS 值（經第三方鏡像取得）；`peers.csv` 同業由官方產業別＋市值前 5 機械挑選，不代表真正競品；`pcf.csv` 是主動式 ETF 每日持股快照中該股的列（私有快照）。
-7. 本包不含網路新抓資料；`news.csv` 較早的部分取自 TSD 備份（重大訊息主旨），其餘為證交所／櫃買中心 OpenAPI 每日收集；缺檔見 manifest。
+7. 除 `basis/gnews.csv`（產包當下抓的 Google News 標題）外，本包不含網路新抓資料；`news.csv` 較早的部分取自 TSD 備份（重大訊息主旨），其餘為證交所／櫃買中心 OpenAPI 每日收集；缺檔見 manifest。
 """
 
 
 def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | None = None,
-               rule_version: str = "unknown") -> PackResult:
+               rule_version: str = "unknown", news_fetch=None) -> PackResult:
     """組一檔的數據包（不寫檔）。
 
     流程（順序與 export_pack.py --v2 相同，manifest.files 的順序也要一樣）：
@@ -681,6 +720,20 @@ def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | Non
     except Exception as e:  # noqa: BLE001
         company_info = {"status": "missing", "reason": str(e)}
 
+    # ---- basis/gnews.csv（Google News 標題，產包當下即時抓；news_fetch=None＝不抓）----
+    gnews_meta: dict = {"status": "未抓（本次產包未啟用）"}
+    if news_fetch is not None:
+        try:
+            gdf, gnews_meta = news_fetch(code, company_info.get("name") or "", now=now)
+        except Exception as e:  # noqa: BLE001
+            gdf, gnews_meta = None, {"status": "未取得", "reason": type(e).__name__}
+        if gnews_meta.get("status") == "ok" and gdf is not None:
+            put("basis/gnews.csv", gdf, "Google News RSS（產包當下即時抓，近 30 天，最多 15 則）",
+                {"date": "發布日期（台北）", "title": "標題（已去掉媒體尾巴）", "source": "媒體", "link": "連結"}, "date",
+                "只有標題，可能混入同名或無關新聞；0 列＝近 30 天查無相關新聞")
+        else:
+            missing("basis/gnews.csv", f"未取得：{gnews_meta.get('reason') or gnews_meta.get('status')}")
+
     # ---- analysis/market.json（市場氛圍：國際行情＋台股大盤，近 21 筆漲跌）----
     def market_json():
         INDICES = {"^DJI": "道瓊", "^IXIC": "那斯達克", "^SOX": "費城半導體", "^N225": "日經225", "^HSI": "恆生指數", "^KS11": "韓國KOSPI"}
@@ -737,7 +790,7 @@ def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | Non
                                 "financials_quarter": ends.get("basis/income.csv") or ends.get("basis/qf.csv"),
                                 "per": ends.get("basis/per.csv"), "chips": ends.get("basis/chips.csv")},
                 "company": company_info, "industry_index": industry_index, "stale": stale,
-                "news_coverage": news_cov, "files": entries}
+                "news_coverage": news_cov, "gnews": gnews_meta, "files": entries}
     mbytes = _nl(json.dumps(manifest, ensure_ascii=False, indent=1))
     out["manifest.json"] = mbytes
     qf_ok = any(f["file"] == "basis/qf.csv" and f["status"] == "ok" for f in entries)
@@ -821,7 +874,7 @@ def build_brief(files: dict[str, bytes]) -> str:
     is_fin = None if not industry else ("金融" in str(industry))
 
     L: list[str] = []
-    L.append(f"# {code} {name} 股市雷達摘要（brief v4）".replace("  ", " "))
+    L.append(f"# {code} {name} 股市雷達摘要（brief v5）".replace("  ", " "))
     L.append("本摘要是股市雷達規則產出，不是官方資料，也不是投資建議。")
 
     # ---- 資料截止
@@ -1094,6 +1147,31 @@ def build_brief(files: dict[str, bytes]) -> str:
     L.append(row("近 8 季單季營業現金流（億元）", lambda: cash(False), "qf.csv"))
     L.append(row("近 8 季單季自由現金流（億元）", lambda: cash(True), "qf.csv"))
 
+    def annual_fcf():
+        if is_fin:
+            return "不適用（金融業）"
+        if qf is None or "period_end" not in qf.columns:
+            return None
+        t = qf[pd.to_datetime(qf["period_end"], errors="coerce").dt.month == 12].copy()
+        if t.empty:
+            return None
+        t["_pe"] = pd.to_datetime(t["period_end"])
+        t = t.sort_values("_pe").tail(3)
+        cells, vals = [], []
+        for _, r in t.iterrows():
+            v = _col(r, "ttm_fcf")
+            vals.append(v)
+            if v is None:
+                cells.append(f"{r['_pe'].year} —")
+                continue
+            carried = "cash_carried" in r.index and str(r["cash_carried"]).strip().lower() in ("true", "1", "1.0")
+            cells.append(f"{r['_pe'].year} {v / 1e8:.1f}" + ("（沿用前季）" if carried else ""))
+        s = "　".join(cells)
+        if len(vals) == 3 and all(v is not None and v > 0 for v in vals):
+            return s + "；3 年皆為正"
+        return s + "；⚠ 未滿 3 年皆為正（技能不做反向 DCF）"
+    L.append(row("近 3 年年度自由現金流（億元）", annual_fcf, "qf.csv"))
+
     # ---- 雷達體檢
     L.append("\n## 雷達體檢")
     ck = jd("analysis/checklist.json")
@@ -1212,6 +1290,22 @@ def build_brief(files: dict[str, bytes]) -> str:
         except Exception:  # noqa: BLE001
             L.append(f"重大訊息：{_NODATA}（缺 material_news）")
 
+    # ---- 新聞標題（Google News，產包當下抓；brief 本身不連網，只讀 manifest.gnews 與 gnews.csv）
+    L.append("\n## 新聞標題（Google News，近 30 天，產包當下抓）")
+    gm = mf.get("gnews") if isinstance(mf.get("gnews"), dict) else {}
+    gdf = csv("basis/gnews.csv")
+    if gm.get("status") != "ok":
+        L.append(f"新聞：未取得（{gm.get('reason') or gm.get('status') or '無 gnews 記錄'}）")
+    elif gdf is None or gdf.empty:
+        L.append(f"近 30 天 Google News 無相關新聞（查詢：{gm.get('query')}）")
+    else:
+        L.append(f"抓取時間 {gm.get('fetched_at')}；查詢「{gm.get('query')}」；共 {len(gdf)} 則")
+        for _, r in gdf.iterrows():
+            tt = str(r["title"])
+            tt = tt if len(tt) <= 60 else tt[:60] + "…"
+            L.append(f"- {r['date']}｜{tt}｜{'' if pd.isna(r['source']) else r['source']}")
+    L.append("（只有標題，可能混入同名或無關新聞；要用請自行搜尋內文確認）")
+
     # ---- 同業
     L.append("\n## 同業（官方產業別市值前 5，機械挑選，不代表真正競品）")
     pe_ = csv("basis/peers.csv")
@@ -1258,7 +1352,7 @@ def build_brief(files: dict[str, bytes]) -> str:
     L.append("AI 報告只需要本摘要＋技能 A；同一包的 analysis/、basis/ 是原始數據，供使用者自行查核。")
     L.append("各段數字的來源檔：價格與估值＝val_card、price_levels；倍數＝multiples_summary；EPS 與獲利＝qf；獲利來源與現金流＝qf；營收＝revenue；"
              "體檢＝checklist、fscore、stock_class、list_status；籌碼＝chips、margin；市場＝market；"
-             "基本資料＝manifest；股利＝dividend_recent；重大訊息＝news；同業＝peers；時程＝manifest 推算。")
+             "基本資料＝manifest；股利＝dividend_recent；重大訊息＝news；新聞標題＝gnews；同業＝peers；時程＝manifest 推算。")
     txt = "\n".join(L) + "\n"
     if len(txt) > BRIEF_MAX_CHARS:
         txt = txt[:BRIEF_MAX_CHARS - 1] + "…"
