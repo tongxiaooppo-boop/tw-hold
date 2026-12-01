@@ -1051,6 +1051,7 @@ def build_brief(files: dict[str, bytes]) -> str:
             cells.append(f"{int(r['year'])} {float(r['cash']):g} 元{extxt}")
         return "；".join(cells) if cells else None
     L.append(row("近年現金股利", divs, "dividend_recent.csv"))
+    L.append("（每股金額已依配股／減資還原到現行股本，可能與當年公告金額不同）")
 
     # ---- 同業
     L.append("\n## 同業（官方產業別市值前 5，機械挑選，不代表真正競品）")
