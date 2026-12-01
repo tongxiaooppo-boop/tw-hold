@@ -1,10 +1,10 @@
 {
   "_meta": {
-    "trading_date": "2026-11-30",
-    "rebuilt_at": "2026-12-01T07:50:01+00:00",
+    "trading_date": "2026-12-01",
+    "rebuilt_at": "2026-12-01T15:24:35+00:00",
     "bundle_schema": 1,
     "universe_filtered": true,
-    "note": "universe.parquet：621 檔",
+    "note": "universe.parquet：616 檔",
     "u1b_pending": false,
     "has_pe_bands": true,
     "has_fill_rate": true,
@@ -31,16 +31,16 @@
       "revenue_yoy": 0.5996060426989105,
       "c_rev_yoy": true,
       "revenue_accel": true,
-      "inst_net20": 2027693.0,
+      "inst_net20": 2110224.0,
       "c_inst": true,
       "trend_cnt": 8,
-      "dist_50ma": 0.18842246501820958,
-      "dist_52w_high": -0.0016103059581320522,
-      "dist_200ma": 0.46602003146172843,
-      "risk_stop": 277.57,
-      "risk_pct_at_close": 0.11682963830102877,
-      "max_buy": 308.41,
-      "close": 310.0,
+      "dist_50ma": 0.24443429615252898,
+      "dist_52w_high": 0.0,
+      "dist_200ma": 0.5405328146404813,
+      "risk_stop": 294.07,
+      "risk_pct_at_close": 0.1119747327055911,
+      "max_buy": 326.75,
+      "close": 327.0,
       "conditions": [
         {
           "項": "季 EPS 年增 > 25%",
@@ -78,10 +78,11 @@
       "support": [
         "最新月營收年增 +60%（成長明確）",
         "最新月營收年增較上月加速",
-        "法人近 20 日淨買超 2,028 張"
+        "法人近 20 日淨買超 2,110 張"
       ],
       "oppose": [
-        "距 52 週高僅 -0%（追高風險）"
+        "距 50MA +24%（乖離大、追漲風險）",
+        "距 52 週高僅 +0%（追高風險）"
       ],
       "invalidation": [
         {
@@ -103,9 +104,9 @@
       ],
       "name": "視陽",
       "industry": "生技醫療業",
-      "market_cap": 19530000000.0,
+      "market_cap": 20601000000.0,
       "first_seen": "2026-11-30",
-      "streak_days": 1
+      "streak_days": 2
     },
     {
       "ticker": "9933",
@@ -123,16 +124,16 @@
       "revenue_yoy": 0.5385686015212479,
       "c_rev_yoy": true,
       "revenue_accel": true,
-      "inst_net20": 73413695.0,
+      "inst_net20": 75477534.0,
       "c_inst": true,
       "trend_cnt": 8,
-      "dist_50ma": 0.2506435358098249,
+      "dist_50ma": 0.25851785302606056,
       "dist_52w_high": 0.0,
-      "dist_200ma": 0.49435908338554446,
-      "risk_stop": 50.47,
-      "risk_pct_at_close": 0.15510895056866336,
-      "max_buy": 56.08,
-      "close": 58.3,
+      "dist_200ma": 0.5093627129239462,
+      "risk_stop": 51.56,
+      "risk_pct_at_close": 0.14630090871462942,
+      "max_buy": 57.29,
+      "close": 59.1,
       "conditions": [
         {
           "項": "季 EPS 年增 > 25%",
@@ -171,13 +172,13 @@
         "季 EPS 年增 +160%（基期過低，數字供參考）",
         "最新月營收年增 +54%（成長明確）",
         "最新月營收年增較上月加速",
-        "法人近 20 日淨買超 73,414 張"
+        "法人近 20 日淨買超 75,478 張"
       ],
       "oppose": [
         "去年同期單季 EPS 僅 0.83 元（基期過低，上面那個季 EPS 年增比例參考價值有限，不代表可持續成長）",
-        "距 50MA +25%（乖離大、追漲風險）",
+        "距 50MA +26%（乖離大、追漲風險）",
         "距 52 週高僅 +0%（追高風險）",
-        "到進場停損（候選池） +16%（停損位遠、單筆風險高）"
+        "到進場停損（候選池） +15%（停損位遠、單筆風險高）"
       ],
       "invalidation": [
         {
@@ -199,9 +200,9 @@
       ],
       "name": "中鼎",
       "industry": "其他",
-      "market_cap": 56085282425.443306,
+      "market_cap": 56842154188.81546,
       "first_seen": "2026-11-30",
-      "streak_days": 1
+      "streak_days": 2
     }
   ],
   "changes": {
