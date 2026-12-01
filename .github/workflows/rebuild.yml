@@ -108,6 +108,20 @@ jobs:
           done
           ls -la data/selfhost/corp_actions.parquet data/selfhost/raw_prices.parquet data/selfhost/shares.parquet
 
+      # 合併後原始價（datapack-selfhost 發佈層）：長波段 v2 優先讀它（週收集每週才更新一次）。拿不到只警告，程式退回週收集。
+      - name: 下載合併後原始價
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.DATA_REPO_PAT || github.token }}
+          GH_REPO: ${{ vars.DATA_REPO || github.repository }}
+        run: |
+          ok=0
+          for try in 1 2 3; do
+            gh release download datapack-selfhost -D data/selfhost -p raw_prices_merged.parquet --clobber && ok=1 && break
+            sleep $((try * 10))
+          done
+          if [ "$ok" != "1" ]; then echo "::warning::合併後原始價下載失敗，長波段 v2 改用週收集"; fi
+
       - name: 股數事件表（corp_actions → resolved.json）
         continue-on-error: true
         run: python scripts/resolve_splits.py --write

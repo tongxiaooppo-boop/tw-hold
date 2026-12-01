@@ -163,6 +163,10 @@ jobs:
           cp "$M/_x/data/stock_list.csv" "$M/stock_list_named.csv"
           gh release upload datapack-selfhost "$M/stock_list_named.csv" --clobber
           gh release upload datapack-selfhost "$M/adjust_log.csv" --clobber
+          # 合併後原始價（週收集＋每日 OpenAPI）：下游（長波段 v2）讀發佈層，不直接讀週收集半成品。
+          # selfhost_adjust 只寫 adj_prices.parquet，不會改寫 $M/raw_prices.parquet。先 cp 成目標檔名再上傳，不靠 '#' 顯示名。
+          cp "$M/raw_prices.parquet" "$M/raw_prices_merged.parquet"
+          gh release upload datapack-selfhost "$M/raw_prices_merged.parquet" --clobber
           gh release upload datapack-selfhost "$M/merge_manifest.json" --clobber
           FB=$(python -c "import json,sys; print(len(json.load(open(sys.argv[1],encoding='utf-8')).get('rowcount_fallback') or {}))" "$M/merge_manifest.json")
           if [ "$FB" = "0" ]; then gh release upload datapack-selfhost "$M/source_stamp.txt" --clobber
