@@ -157,3 +157,5 @@ run_at,period,market,rows,error
 2026-11-17 21:44:00,2026-10,TPEX,898,
 2026-11-17 23:23:00,2026-10,TWSE,1091,
 2026-11-17 23:23:00,2026-10,TPEX,898,
+2026-12-01 18:48:00,2026-11,TWSE,,"SSLError: HTTPSConnectionPool(host='mopsov.twse.com.tw', port=443): Max retries exceeded with url: /nas/t21/sii/t21sc03_115_11.html (Caused by SSLError(SSLError(1, '[SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1011)')))"
+2026-12-01 18:48:00,2026-11,TPEX,8.0,
