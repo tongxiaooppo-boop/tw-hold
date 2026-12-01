@@ -1,0 +1,130 @@
+"""重大訊息收集（上市 t187ap04_L／上櫃 mopsfin_t187ap04_O OpenAPI ＋ TSD 備份種子）。純函式＋一支 fetch。
+規格：collab/to-sonnet-news.md §1–§2。內文（說明）不存，只存主旨。"""
+from __future__ import annotations
+
+import json
+import re
+import time
+import urllib.request
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import pandas as pd
+
+TWSE_URL = "https://openapi.twse.com.tw/v1/opendata/t187ap04_L"
+TPEX_URL = "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap04_O"
+COLS = ["date", "time", "stock_id", "name", "market", "subject", "clause", "fact_date", "source"]
+KEEP_DAYS = 365
+
+
+def roc_to_iso(s) -> str | None:
+    """'1151130'→'2026-11-30'；末 4 碼＝MMDD、前面＝民國年；不合法→None。"""
+    if s is None:
+        return None
+    t = str(s).strip()
+    if not re.fullmatch(r"\d{5,7}", t):
+        return None
+    try:
+        return datetime(int(t[:-4]) + 1911, int(t[-4:-2]), int(t[-2:])).strftime("%Y-%m-%d")
+    except ValueError:
+        return None
+
+
+def hms(s) -> str | None:
+    """'91022'→'09:10:22'；補零到 6 碼；不合法→None。"""
+    if s is None:
+        return None
+    t = str(s).strip()
+    if not re.fullmatch(r"\d{1,6}", t):
+        return None
+    t = t.zfill(6)
+    h, m, sec = int(t[:2]), int(t[2:4]), int(t[4:])
+    if h > 23 or m > 59 or sec > 59:
+        return None
+    return f"{t[:2]}:{t[2:4]}:{t[4:]}"
+
+
+def norm_subject(s) -> str:
+    return re.sub(r"\s+", " ", "" if s is None else str(s)).strip()
+
+
+def fetch_json(url: str, timeout: int = 30, tries: int = 3) -> list[dict]:
+    last: Exception | None = None
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except Exception as e:  # noqa: BLE001
+            last = e
+            if i < tries - 1:
+                time.sleep(3)
+    raise last  # type: ignore[misc]
+
+
+def _clean(v):
+    if v is None:
+        return None
+    t = str(v).strip()
+    return t or None
+
+
+def _parse(rows: list[dict], code_key: str, name_key: str, market: str) -> pd.DataFrame:
+    out = []
+    for raw in rows or []:
+        r = {str(k).strip(): v for k, v in raw.items()}
+        out.append({
+            "date": roc_to_iso(r.get("發言日期")),
+            "time": hms(r.get("發言時間")),
+            "stock_id": _clean(r.get(code_key)),
+            "name": _clean(r.get(name_key)),
+            "market": market,
+            "subject": norm_subject(r.get("主旨")),
+            "clause": _clean(r.get("符合條款")),
+            "fact_date": roc_to_iso(r.get("事實發生日")),
+            "source": f"{market}_openapi",
+        })
+    return pd.DataFrame(out, columns=COLS)
+
+
+def parse_twse(rows: list[dict]) -> pd.DataFrame:
+    return _parse(rows, "公司代號", "公司名稱", "twse")
+
+
+def parse_tpex(rows: list[dict]) -> pd.DataFrame:
+    return _parse(rows, "SecuritiesCompanyCode", "CompanyName", "tpex")
+
+
+def read_tsd(news_dir: Path, since: str) -> pd.DataFrame:
+    frames = []
+    for y in range(int(since[:4]), datetime.now().year + 2):
+        f = Path(news_dir) / f"{y}.csv"
+        if not f.exists():
+            continue
+        d = pd.read_csv(f, dtype=str, keep_default_na=False)
+        frames.append(d)
+    if not frames:
+        return pd.DataFrame(columns=COLS)
+    d = pd.concat(frames, ignore_index=True)
+    d = d[d["market"].isin(["sii", "otc"])].copy()
+    d["market"] = d["market"].map({"sii": "twse", "otc": "tpex"})
+    d = d[d["date"] >= since].copy()
+    d["subject"] = d["subject"].map(norm_subject)
+    d["clause"] = None
+    d["fact_date"] = None
+    d["source"] = "tsd"
+    return d[COLS].reset_index(drop=True)
+
+
+def merge(old: pd.DataFrame | None, new: list[pd.DataFrame], today: str, keep_days: int = KEEP_DAYS) -> pd.DataFrame:
+    parts = [x for x in ([old] if old is not None else []) + list(new) if x is not None and len(x)]
+    if not parts:
+        return pd.DataFrame(columns=COLS)
+    d = pd.concat([p[COLS].astype(object) for p in parts], ignore_index=True)
+    d["subject"] = d["subject"].map(norm_subject)
+    d["_tsd"] = (d["source"] == "tsd").astype(int)
+    d = d.sort_values("_tsd", kind="stable").drop_duplicates(["date", "time", "stock_id", "subject"], keep="first")
+    cut = (datetime.strptime(today, "%Y-%m-%d") - timedelta(days=keep_days)).strftime("%Y-%m-%d")
+    d = d[d["date"] >= cut]
+    d = d.sort_values(["date", "time", "stock_id"], kind="stable")
+    return d[COLS].reset_index(drop=True)

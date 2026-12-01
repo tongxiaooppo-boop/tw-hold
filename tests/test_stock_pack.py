@@ -172,7 +172,7 @@ def test_build_pack_v13_layout():
 
 
 _BRIEF_HEADS = ["## 資料截止", "## 基本資料", "## 價格與雷達估值", "## 雷達三價算法（照抄，不是目標價）", "## EPS 與倍數", "## 營收（近 13 個月）",
-                "## 獲利品質（近四季）", "## 獲利來源與現金流（近 8 季）", "## 雷達體檢", "## 籌碼（近 20 交易日）", "## 市場（近 1 個月）", "## 股利與除權息",
+                "## 獲利品質（近四季）", "## 獲利來源與現金流（近 8 季）", "## 雷達體檢", "## 籌碼（近 20 交易日）", "## 市場（近 1 個月）", "## 股利與除權息", "## 重大訊息（近 90 天，官方公告主旨）",
                 "## 同業（官方產業別市值前 5，機械挑選，不代表真正競品）", "## 接下來的公布時程（法定期限）", "## 讀法"]
 
 
@@ -185,7 +185,7 @@ def pack2317():
 def test_brief_sections_and_size(pack2317):
     b = pack2317.files["brief.md"].decode("utf-8")
     pos = [b.index(h) for h in _BRIEF_HEADS]
-    assert pos == sorted(pos) and b.count("\n## ") == 15
+    assert pos == sorted(pos) and b.count("\n## ") == 16
     assert len(b) <= sp.BRIEF_MAX_CHARS
     assert "本摘要是股市雷達規則產出，不是官方資料，也不是投資建議。" in b
     assert any(f["file"] == "brief.md" and f["source"] == "build_brief" for f in pack2317.manifest["files"])
@@ -375,3 +375,64 @@ def test_brief_v4_financial_na():
     assert "近 8 季業外占稅前：不適用（金融業）" in b
     assert "近 8 季單季營業現金流（億元）：不適用（金融業）" in b and "近 8 季單季自由現金流（億元）：不適用（金融業）" in b
     assert "90.0%" in _line(b, "近 8 季歸母占合併淨利：")
+
+
+# ---------------- 重大訊息（news.csv／brief 段）----------------
+def _news_pq(path, rows):
+    cols = ["date", "time", "stock_id", "name", "market", "subject", "clause", "fact_date", "source"]
+    pd.DataFrame(rows, columns=cols).to_parquet(path, index=False)
+
+
+def _nrow(date, sid="2317", subj="公告", time_="09:00:00"):
+    return [date, time_, sid, "x", "twse", subj, None, None, "tsd"]
+
+
+def _news_pack(tmp_path, rows):
+    _news_pq(tmp_path / "material_news.parquet", rows)
+    return sp.build_pack("2317", paths=sp.PackPaths(derived_parquet=tmp_path), now=NOW)
+
+
+def test_pack_news_csv_and_coverage(tmp_path):
+    r = _news_pack(tmp_path, [_nrow("2026-11-20", subj="新"), _nrow("2026-11-01", subj="舊"),
+                              _nrow("2025-10-26", subj="四百天前"), _nrow("2026-11-25", sid="2330")])
+    d = pd.read_csv(io.BytesIO(r.files["basis/news.csv"]))
+    assert len(d) == 2 and list(d["subject"]) == ["新", "舊"]
+    assert r.manifest["news_coverage"] == {"from": "2025-10-26", "to": "2026-11-25"}
+
+
+def test_pack_news_zero_rows_not_missing(tmp_path):
+    r = _news_pack(tmp_path, [_nrow("2026-11-25", sid="2330")])
+    d = pd.read_csv(io.BytesIO(r.files["basis/news.csv"]))
+    assert len(d) == 0 and "basis/news.csv" not in r.missing
+
+
+def _brief_news(rows, cov):
+    mf = {"ticker": "2317", "pack_version": "v1.5", "generated_at_taipei": "2026-11-30 18:00:00 (台北)",
+          "news_coverage": cov}
+    files = {"manifest.json": json.dumps(mf, ensure_ascii=False).encode("utf-8"),
+             "basis/news.csv": pd.DataFrame(rows, columns=["date", "time", "subject", "clause", "fact_date", "source"]).to_csv(index=False).encode("utf-8")}
+    return sp.build_brief(files)
+
+
+def test_brief_news_section():
+    rows = [[f"2026-11-{d:02d}", "09:00:00", f"主旨{d}", None, None, "tsd"] for d in range(1, 21)]
+    rows += [["2026-10-20", "09:00:00", "召開法人說明會", None, None, "tsd"], ["2026-09-10", "09:00:00", "法人說明會" + "長" * 100, None, None, "tsd"]]
+    b = _brief_news(rows, {"from": "2025-12-01", "to": "2026-11-30"})
+    sec = b.split("## 重大訊息")[1].split("## 同業")[0]
+    items = [l for l in sec.splitlines() if l.startswith("- ")]
+    assert len(items) == 15 and items[0].startswith("- 2026-11-20 主旨20")
+    assert "近 1 年法說會：2 場（最近 2026-10-20）" in sec
+    assert "近 90 天 22 則" in sec and "涵蓋不足" not in sec
+    rows2 = [["2026-11-20", "09:00:00", "法人說明會" + "長" * 100, None, None, "tsd"]]
+    sec2 = _brief_news(rows2, {"from": "2025-12-01", "to": "2026-11-30"}).split("## 重大訊息")[1]
+    assert "…" in sec2 and "長" * 100 not in sec2
+
+
+def test_brief_news_short_coverage():
+    b = _brief_news([["2026-11-20", "09:00:00", "x", None, None, "tsd"]], {"from": "2026-11-01", "to": "2026-11-30"})
+    assert "涵蓋不足 90 天" in b
+
+
+def test_brief_news_missing():
+    b = sp.build_brief(_v3_files())
+    assert "缺 material_news" in b

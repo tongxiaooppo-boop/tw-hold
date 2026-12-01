@@ -38,7 +38,7 @@ MH_COLS = ["month", "date", "price_adj", "eps_ttm", "eps_fwd", "bvps", "pe", "pe
 SPEC = "ai talk/t1/DECISION.md"
 DERIVED_RELEASE = "https://github.com/tongxiaooppo-boop/tw-hold/releases/download/derived-latest"
 DERIVED_PARQUETS = ("factors_value.parquet", "factors_deposit.parquet",
-                    "multiples_hist.parquet", "eps_revision.parquet")
+                    "multiples_hist.parquet", "eps_revision.parquet", "material_news.parquet")
 REFRESH_HOURS = 6
 STALE_PRICE_DAYS = 4     # 本股最後交易日距今 > 4 個日曆日 → manifest.stale 加 upstream_bundle
 
@@ -114,7 +114,7 @@ class PackResult:
 
 def ensure_derived(derived: Path | None = None, now: float | None = None, fetch=None) -> dict[str, bool]:
     """DERIVED_PARQUETS 缺檔或 mtime 超過 REFRESH_HOURS 就從 DERIVED_RELEASE 重抓；先寫 .part 再 replace，失敗保留舊檔。
-    回 {檔名: 現在有沒有檔}。行為與 val_inputs.ensure_multiples 相同（那支只管兩檔，這支管四檔）；
+    回 {檔名: 現在有沒有檔}。行為與 val_inputs.ensure_multiples 相同（那支只管兩檔，這支管五檔）；
     `fetch(url, dest)` 可注入（測試用），預設 urllib.request.urlretrieve。"""
     import time
     import urllib.request
@@ -178,14 +178,14 @@ def _readme(code: str, now_tpe: str, qf_ok: bool) -> str:
 - `manifest.stale`：本包資料落後提示。非空代表因子表財報季比 basis 最新財報舊，{README_STALE_NEW}；空陣列＝無落後。`manifest.industry_index` 為該股所屬產業指數名稱（對不到為 null）。
 
 ## 二、basis/ ——底稿（分析用到、外面拿不到或口徑不同的原始資料）
-`prices_adj`（本系統還原價，最近 250 交易日）、`qf`（已拆單季、TTM、比率）、`per`（最近 250 交易日）、`revenue`（最近 60 個月）、`chips`（最近 250 交易日）、`margin`（最近 120 交易日）、`peers`、`dividend_recent`（最近 5 筆現金股利與除息日）、`pcf`。
+`prices_adj`（本系統還原價，最近 250 交易日）、`qf`（已拆單季、TTM、比率）、`per`（最近 250 交易日）、`revenue`（最近 60 個月）、`chips`（最近 250 交易日）、`margin`（最近 120 交易日）、`peers`、`dividend_recent`（最近 5 筆現金股利與除息日）、`news`（近 365 天重大訊息主旨）、`pcf`。
 1. **時間四種，不要混**：①交易日（價、PER、籌碼、融資券）；②營收所屬月（`revenue.csv` 的 `month`）；③財報季（`period_end`＝季末日）；④資料產出時間（上方，台北）。`revenue.csv` 的 `announced` 是**抓取日，不是公布日**。
 2. **單位**：法人買賣（`chips.csv`）是**股**；融資券（`margin.csv`）是**張**（1 張＝1000 股）；成交量是股；財報與營收金額是**元**；`qf.csv` 比率是比例（0.12＝12%）；`peers.csv` 的 `_pct` 欄與殖利率是百分比數字。
 3. **還原**：`prices_adj.csv` 是還原價（含除權息並補正分割／面額變更），適合算報酬均線；日線只留最近 250 交易日（長期價格看 `multiples_hist` 的 `price_adj`）。
 4. **現金流**：官方原值是年初累計；{"`qf.csv` 已差分成單季並算好近四季（TTM）。`cash_carried=True` 表示該季現金流沿用前季。" if qf_ok else "本版未附 qf，請自行由三表差分。"}
 5. **金融業**的毛利率與自由現金流無意義；qf 計算未傳入金融股清單，金融股的 FCF 欄不可用。
 6. 財報與營收是官方 MOPS 值（經第三方鏡像取得）；`peers.csv` 同業由官方產業別＋市值前 5 機械挑選，不代表真正競品；`pcf.csv` 是主動式 ETF 每日持股快照中該股的列（私有快照）。
-7. 本包不含網路新抓資料，也不含 TSD 獨有資料；缺檔見 manifest。
+7. 本包不含網路新抓資料；`news.csv` 較早的部分取自 TSD 備份（重大訊息主旨），其餘為證交所／櫃買中心 OpenAPI 每日收集；缺檔見 manifest。
 """
 
 
@@ -519,6 +519,26 @@ def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | Non
             "同年度多筆合併（金額加總、除息日取最晚），只留最近 5 個年度；ex_date 空白＝來源無除息日")
     safe("basis/dividend_recent.csv", dividend_recent)
 
+    news_cov: dict | None = None
+
+    def news():
+        nonlocal news_cov
+        pq = DERP / "material_news.parquet"
+        if not pq.exists():
+            raise RuntimeError("material_news.parquet 不存在")
+        dd = pd.read_parquet(pq, columns=["date"])["date"].dropna()
+        if len(dd):
+            news_cov = {"from": str(dd.min()), "to": str(dd.max())}
+        d = pd.read_parquet(pq, filters=[("stock_id", "==", code)])
+        cut = (now - timedelta(days=365)).strftime("%Y-%m-%d")
+        d = d[d["date"] >= cut].sort_values(["date", "time"], ascending=False)
+        d = d[["date", "time", "subject", "clause", "fact_date", "source"]]
+        put("basis/news.csv", d, "data/derived/material_news.parquet（TSD 備份＋證交所／櫃買中心 OpenAPI 每日收集）",
+            {"date": "發言日期", "time": "發言時間", "subject": "主旨", "clause": "符合條款（TSD 來源為空）",
+             "fact_date": "事實發生日（TSD 來源為空）", "source": "資料來源（tsd／twse_openapi／tpex_openapi）"}, "date",
+            "近 365 天重大訊息主旨（只存主旨，不含內文），新到舊；0 列＝期間內無重大訊息")
+    safe("basis/news.csv", news)
+
     def factor_row(track):
         df = read_derived(f"factors_{track}")
         hit = df[df["ticker"].astype(str).str.split(".").str[0] == code]
@@ -717,7 +737,7 @@ def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | Non
                                 "financials_quarter": ends.get("basis/income.csv") or ends.get("basis/qf.csv"),
                                 "per": ends.get("basis/per.csv"), "chips": ends.get("basis/chips.csv")},
                 "company": company_info, "industry_index": industry_index, "stale": stale,
-                "files": entries}
+                "news_coverage": news_cov, "files": entries}
     mbytes = _nl(json.dumps(manifest, ensure_ascii=False, indent=1))
     out["manifest.json"] = mbytes
     qf_ok = any(f["file"] == "basis/qf.csv" and f["status"] == "ok" for f in entries)
@@ -1157,6 +1177,41 @@ def build_brief(files: dict[str, bytes]) -> str:
     L.append(row("近年現金股利", divs, "dividend_recent.csv"))
     L.append("（每股金額已依配股／減資還原到現行股本，可能與當年公告金額不同；季配／半年配同年度已加總，最新年度可能尚未配完）")
 
+    # ---- 重大訊息
+    L.append("\n## 重大訊息（近 90 天，官方公告主旨）")
+    nc = mf.get("news_coverage") if isinstance(mf.get("news_coverage"), dict) else None
+    nws = csv("basis/news.csv")
+    if nc is None or nws is None:
+        L.append(f"重大訊息：{_NODATA}（缺 material_news）")
+    else:
+        try:
+            today = pd.Timestamp(str(mf["generated_at_taipei"])[:10])
+            start90 = (today - pd.Timedelta(days=90)).strftime("%Y-%m-%d")
+            start365 = (today - pd.Timedelta(days=365)).strftime("%Y-%m-%d")
+            nws = nws.copy()
+            nws["date"] = nws["date"].astype(str)
+            nws["time"] = nws["time"].astype(str)
+            nws["subject"] = nws["subject"].fillna("").astype(str)
+            nws = nws.sort_values(["date", "time"], ascending=False)
+            r90 = nws[nws["date"] >= start90]
+            n90 = len(r90)
+            short = str(nc.get("from") or "9999") > start90
+            sfx = "（涵蓋不足 90 天）" if short else ""
+            cov = f"資料涵蓋 {nc.get('from')}～{nc.get('to')}"
+            if n90 == 0:
+                L.append(f"近 90 天無重大訊息（{cov}）{sfx}")
+            else:
+                L.append(f"{cov}；近 90 天 {n90} 則，列最新 {min(n90, 15)} 則：{sfx}")
+                for _, r in r90.head(15).iterrows():
+                    sj = str(r["subject"])
+                    sj = sj if len(sj) <= 80 else sj[:80] + "…"
+                    L.append(f"- {r['date']} {sj}")
+            ir = nws[(nws["date"] >= start365) & nws["subject"].str.contains("法人說明會|法說會", regex=True)]
+            L.append(f"近 1 年法說會：{len(ir)} 場" + (f"（最近 {ir.iloc[0]['date']}）" if len(ir) else ""))
+            L.append("（只列主旨；內文請至公開資訊觀測站查詢）")
+        except Exception:  # noqa: BLE001
+            L.append(f"重大訊息：{_NODATA}（缺 material_news）")
+
     # ---- 同業
     L.append("\n## 同業（官方產業別市值前 5，機械挑選，不代表真正競品）")
     pe_ = csv("basis/peers.csv")
@@ -1203,7 +1258,7 @@ def build_brief(files: dict[str, bytes]) -> str:
     L.append("AI 報告只需要本摘要＋技能 A；同一包的 analysis/、basis/ 是原始數據，供使用者自行查核。")
     L.append("各段數字的來源檔：價格與估值＝val_card、price_levels；倍數＝multiples_summary；EPS 與獲利＝qf；獲利來源與現金流＝qf；營收＝revenue；"
              "體檢＝checklist、fscore、stock_class、list_status；籌碼＝chips、margin；市場＝market；"
-             "基本資料＝manifest；股利＝dividend_recent；同業＝peers；時程＝manifest 推算。")
+             "基本資料＝manifest；股利＝dividend_recent；重大訊息＝news；同業＝peers；時程＝manifest 推算。")
     txt = "\n".join(L) + "\n"
     if len(txt) > BRIEF_MAX_CHARS:
         txt = txt[:BRIEF_MAX_CHARS - 1] + "…"

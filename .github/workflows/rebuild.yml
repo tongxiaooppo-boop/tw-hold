@@ -223,6 +223,17 @@ jobs:
           done
           if [ -n "$EXISTING" ]; then gh release upload derived-latest --clobber $EXISTING; fi
 
+      # 重大訊息（全市場近 365 天主旨）：下載既有 → 併入今天官方 OpenAPI → 傳回。--require-existing 防止下載失敗時蓋掉歷史。
+      - name: 重大訊息 → derived-latest release
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p data/derived
+          gh release download derived-latest -p material_news.parquet -D data/derived --clobber || echo "::warning::derived-latest 沒有 material_news.parquet"
+          python scripts/collect_material_news.py --require-existing
+          gh release upload derived-latest --clobber data/derived/material_news.parquet
+
       - name: 自動解不了的分割才告警
         if: always()
         env:
