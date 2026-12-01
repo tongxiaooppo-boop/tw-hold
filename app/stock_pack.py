@@ -504,13 +504,19 @@ def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | Non
         d = _g(bd.dividends, code)
         if d.empty:
             raise RuntimeError("bundle dividend.parquet 沒有此股列")
-        d = d.sort_values("year").tail(5)
-        cash = d["CashEarningsDistribution"].fillna(0) + d["CashStatutorySurplus"].fillna(0)
-        ex = pd.to_datetime(d["CashExDividendTradingDate"], errors="coerce").dt.strftime("%Y-%m-%d")
-        df = pd.DataFrame({"year": d["year"].values, "cash": cash.values, "ex_date": ex.values})
+        d = d[pd.to_numeric(d["year"], errors="coerce").notna()].copy()
+        if d.empty:
+            raise RuntimeError("bundle dividend.parquet 此股無年度有效列")
+        d["year"] = pd.to_numeric(d["year"]).astype(int)
+        d["cash"] = d["CashEarningsDistribution"].fillna(0) + d["CashStatutorySurplus"].fillna(0)
+        d["ex"] = pd.to_datetime(d["CashExDividendTradingDate"], errors="coerce")
+        # 同年度多筆（季配／半年配、0 元占位列）合併：金額加總、除息日取最晚
+        g = d.groupby("year").agg(cash=("cash", "sum"), ex=("ex", "max")).reset_index().sort_values("year").tail(5)
+        df = pd.DataFrame({"year": g["year"].values, "cash": g["cash"].round(4).values,
+                           "ex_date": g["ex"].dt.strftime("%Y-%m-%d").values})
         put("basis/dividend_recent.csv", df, "bundle dividend.parquet（bundle_data.dividends；每股現金股利已配股修正）",
             {"year": "股利所屬年度", "cash": "每股現金股利（元）＝盈餘分配＋公積分配", "ex_date": "除息交易日"}, None,
-            "只留最近 5 筆；ex_date 空白＝來源無除息日")
+            "同年度多筆合併（金額加總、除息日取最晚），只留最近 5 個年度；ex_date 空白＝來源無除息日")
     safe("basis/dividend_recent.csv", dividend_recent)
 
     def factor_row(track):
@@ -1046,12 +1052,14 @@ def build_brief(files: dict[str, bytes]) -> str:
         t = t.sort_values("year", ascending=False).head(5)
         cells = []
         for _, r in t.iterrows():
+            if pd.isna(r.get("year")):
+                continue
             ex = r.get("ex_date")
             extxt = f"（除息 {ex}）" if isinstance(ex, str) and ex else ""
             cells.append(f"{int(r['year'])} {float(r['cash']):g} 元{extxt}")
         return "；".join(cells) if cells else None
     L.append(row("近年現金股利", divs, "dividend_recent.csv"))
-    L.append("（每股金額已依配股／減資還原到現行股本，可能與當年公告金額不同）")
+    L.append("（每股金額已依配股／減資還原到現行股本，可能與當年公告金額不同；季配／半年配同年度已加總，最新年度可能尚未配完）")
 
     # ---- 同業
     L.append("\n## 同業（官方產業別市值前 5，機械挑選，不代表真正競品）")
