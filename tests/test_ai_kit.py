@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import sys
 from datetime import datetime
+from pathlib import Path
+
+import pytest
 
 from app import ai_kit_view, stock_pack
 
@@ -13,32 +16,24 @@ def test_kit_files_exist():
         assert ai_kit_view.read_kit(key).strip()
 
 
-def test_skill_split():
-    a = ai_kit_view.read_kit("skill_a")
-    b = ai_kit_view.read_kit("skill_b")
-    assert "## 6." in a and "report.json" not in a
-    assert "report.json" in b and "## 7." in b
+def test_skill_matches_ai6_source():
+    src = Path("D:/g/ai6/SKILL_ai6_lite.md")
+    if not src.exists():
+        pytest.skip("本機沒有 ai6 原檔")
+    assert src.read_bytes() == (ai_kit_view.KIT_DIR / "skill_ai6.md").read_bytes()
 
 
-def test_shared_block_identical():
-    def blk(t):
-        i = t.index("<!-- 共用規則開始")
-        j = t.index("<!-- 共用規則結束 -->") + len("<!-- 共用規則結束 -->")
-        return t[i:j]
-    assert blk(ai_kit_view.read_kit("skill_a")) == blk(ai_kit_view.read_kit("skill_b"))
+def test_skill_core_rules():
+    t = ai_kit_view.read_kit("skill")
+    for w in ("偏多", "證據不足", "不給買入價", "15 次"):
+        assert w in t, w
 
 
-def test_no_rating_words():
-    for k in ("skill_a", "skill_b", "guide"):
+def test_no_old_terms():
+    for k in ("skill", "guide"):
         t = ai_kit_view.read_kit(k)
-        for w in ("買進（", "中立（", "減碼（", "評等門檻"):
+        for w in ("最高買價", "失效價", "技能 A", "技能 B", "下載 A", "下載 B"):
             assert w not in t, (k, w)
-
-
-def test_guide_mentions_all():
-    g = ai_kit_view.read_kit("guide")
-    for w in ("下載 A", "下載 B", "技能 A", "技能 B"):
-        assert w in g
 
 
 def test_brief_name_format():

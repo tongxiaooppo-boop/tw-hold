@@ -33,6 +33,7 @@ REVENUE_MONTHS = 60     # basis/revenue.csv 只留最近 60 個月（依 month�
 SUMMARY_MONTHS = 60
 SUMMARY_MIN_N = 12
 BRIEF_MAX_CHARS = 9000
+_NEWS_RISK_RE = "增資|可轉|轉換公司債|減資|質押|處置|注意|更正|重編|訴訟|申讓|轉讓|私募|背書|資金貸與"
 MH_COLS = ["month", "date", "price_adj", "eps_ttm", "eps_fwd", "bvps", "pe", "pe_fwd", "pb",
            "valid_pe", "valid_pe_fwd", "valid_pb", "n_est_ttm", "n_est_fwd", "pe_exchange"]
 SPEC = "ai talk/t1/DECISION.md"
@@ -861,7 +862,6 @@ def build_brief(files: dict[str, bytes]) -> str:
     code = mf.get("ticker") or "—"
     name = comp.get("name") or ""
     vc = jdata("analysis/val_card.json")
-    pl = jdata("analysis/price_levels.json")
     ms = jdata("analysis/multiples_summary.json")
     sc = jdata("analysis/stock_class.json")
     qf = csv("basis/qf.csv")
@@ -913,17 +913,6 @@ def build_brief(files: dict[str, bytes]) -> str:
         return f"便宜 {f1(p['cheap'])}／合理 {f1(p['fair'])}／偏貴 {f1(p['dear'])}（基準 {p.get('base_name')} {f1(p['base'])}）"
     L.append(row("雷達合理價（近四季 EPS）", lambda: pr3("prices"), "val_card.json"))
     L.append(row("雷達合理價（前瞻 EPS）", lambda: pr3("fwd_prices"), "val_card.json"))
-
-    def lv():
-        rk = pl["risk_levels"]
-
-        def one(label, key):
-            v = num(rk.get(key)) if isinstance(rk, dict) else None
-            return f"{label} {f1(v)}" if v is not None else f"{label} {_NODATA}"
-        bd = pl.get("base_date")
-        tail = f"（基準日 {bd}）" if bd else ""
-        return f"{one('停損參考', 'stop')}；{one('支撐', 'sup_px')}；{one('壓力', 'res_px')}{tail}"
-    L.append(row("價位", lv, "price_levels.json"))
 
     # ---- 估值材料
     L.append("\n## 雷達三價算法（照抄，不是目標價）")
@@ -1003,8 +992,10 @@ def build_brief(files: dict[str, bytes]) -> str:
         else:
             body = f"P25 {m['p25']}／P50 {m['p50']}／P75 {m['p75']}（n={m['n']}）"
         return body + f"，窗口 {ms['start_month']}～{ms['end_month']}"
+    _mlab = {"pe": "pe（價格÷近四季 EPS）",
+             "pe_fwd": "pe_fwd（價格÷近 3 季實際＋進行中 1 季估計 EPS，仍是近四季口徑）", "pb": "pb"}
     for k in ("pe", "pe_fwd", "pb"):
-        L.append(row(k, lambda k=k: mult(k), "multiples_summary.json"))
+        L.append(row(_mlab[k], lambda k=k: mult(k), "multiples_summary.json"))
 
     # ---- 營收
     L.append("\n## 營收（近 13 個月）")
@@ -1284,6 +1275,17 @@ def build_brief(files: dict[str, bytes]) -> str:
                     sj = str(r["subject"])
                     sj = sj if len(sj) <= 80 else sj[:80] + "…"
                     L.append(f"- {r['date']} {sj}")
+                rest = r90.iloc[15:]
+                risk = rest[rest["subject"].str.contains(_NEWS_RISK_RE, regex=True)].head(15)
+                if len(risk):
+                    L.append("- 較早的排雷相關：")
+                    for _, r in risk.iterrows():
+                        sj = str(r["subject"])
+                        sj = sj if len(sj) <= 80 else sj[:80] + "…"
+                        L.append(f"- {r['date']} {sj}")
+                n_other = n90 - min(n90, 15) - len(risk)
+                if n_other > 0:
+                    L.append(f"其餘 {n_other} 則未含排雷關鍵字（例行公告）")
             ir = nws[(nws["date"] >= start365) & nws["subject"].str.contains("法人說明會|投資人說明會|法說會", regex=True)]
             L.append(f"近 1 年法說會：{len(ir)} 場" + (f"（最近 {ir.iloc[0]['date']}）" if len(ir) else ""))
             L.append("（只列主旨；內文請至公開資訊觀測站查詢）")
@@ -1349,8 +1351,8 @@ def build_brief(files: dict[str, bytes]) -> str:
 
     # ---- 讀法
     L.append("\n## 讀法")
-    L.append("AI 報告只需要本摘要＋技能 A；同一包的 analysis/、basis/ 是原始數據，供使用者自行查核。")
-    L.append("各段數字的來源檔：價格與估值＝val_card、price_levels；倍數＝multiples_summary；EPS 與獲利＝qf；獲利來源與現金流＝qf；營收＝revenue；"
+    L.append("AI 報告只需要本摘要＋ai6 技能；同一包的 analysis/、basis/ 是原始數據，供使用者自行查核。")
+    L.append("各段數字的來源檔：價格與估值＝val_card；倍數＝multiples_summary；EPS 與獲利＝qf；獲利來源與現金流＝qf；營收＝revenue；"
              "體檢＝checklist、fscore、stock_class、list_status；籌碼＝chips、margin；市場＝market；"
              "基本資料＝manifest；股利＝dividend_recent；重大訊息＝news；新聞標題＝gnews；同業＝peers；時程＝manifest 推算。")
     txt = "\n".join(L) + "\n"

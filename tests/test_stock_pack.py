@@ -220,11 +220,30 @@ def test_brief_base_pb_route_1810(pack1810):
     assert "前瞻：未計算" in b
 
 
-@pytest.mark.skipif(not HAS_BUNDLE, reason="本機沒有 bundle")
-def test_brief_partial_none_1810(pack1810):
-    b = pack1810.files["brief.md"].decode("utf-8")
-    line = next(l for l in b.splitlines() if l.startswith("價位："))
-    assert "停損參考 12.9" in line and "缺 price_levels" not in b
+def test_brief_no_price_levels_line():
+    b = _v4([{"period_end": "2026-03-31", "eps": 1.0, "pretax_income": 100, "op_income": 60}])
+    assert not any(l.startswith("價位：") for l in b.splitlines())
+
+
+def test_brief_pe_labels():
+    b = _v4([{"period_end": "2026-03-31", "eps": 1.0, "pretax_income": 100, "op_income": 60}])
+    assert "pe（價格÷近四季 EPS）：" in b
+    assert "pe_fwd（價格÷近 3 季實際＋進行中 1 季估計 EPS，仍是近四季口徑）：" in b
+
+
+def test_brief_news_risk_overflow():
+    rows = [[f"2026-11-{d:02d}", "09:00:00", f"例行公告{d}", None, None, "tsd"] for d in range(20, 5, -1)]   # 15 則最新
+    rows += [["2026-11-04", "09:00:00", "例行A", None, None, "tsd"],
+             ["2026-11-03", "09:00:00", "決議發行可轉換公司債", None, None, "tsd"],
+             ["2026-11-02", "09:00:00", "例行B", None, None, "tsd"],
+             ["2026-11-01", "09:00:00", "例行C", None, None, "tsd"],
+             ["2026-10-31", "09:00:00", "例行D", None, None, "tsd"]]
+    assert len(rows) == 20
+    b = _brief_news(rows, {"from": "2025-12-01", "to": "2026-11-30"})
+    sec = b.split("## 重大訊息")[1].split("## 同業")[0]
+    assert "較早的排雷相關" in sec
+    assert sec.index("較早的排雷相關") < sec.index("決議發行可轉換公司債")
+    assert "其餘 4 則未含排雷關鍵字" in sec
 
 
 @pytest.mark.skipif(not HAS_BUNDLE, reason="本機沒有 bundle")
