@@ -32,7 +32,7 @@ TRIM_ROWS = {"basis/prices_adj.csv": 250, "basis/per.csv": 250, "basis/chips.csv
 REVENUE_MONTHS = 60     # basis/revenue.csv 只留最近 60 個月（依 month）
 SUMMARY_MONTHS = 60
 SUMMARY_MIN_N = 12
-BRIEF_MAX_CHARS = 6000
+BRIEF_MAX_CHARS = 9000
 MH_COLS = ["month", "date", "price_adj", "eps_ttm", "eps_fwd", "bvps", "pe", "pe_fwd", "pb",
            "valid_pe", "valid_pe_fwd", "valid_pb", "n_est_ttm", "n_est_fwd", "pe_exchange"]
 SPEC = "ai talk/t1/DECISION.md"
@@ -178,7 +178,7 @@ def _readme(code: str, now_tpe: str, qf_ok: bool) -> str:
 - `manifest.stale`：本包資料落後提示。非空代表因子表財報季比 basis 最新財報舊，{README_STALE_NEW}；空陣列＝無落後。`manifest.industry_index` 為該股所屬產業指數名稱（對不到為 null）。
 
 ## 二、basis/ ——底稿（分析用到、外面拿不到或口徑不同的原始資料）
-`prices_adj`（本系統還原價，最近 250 交易日）、`qf`（已拆單季、TTM、比率）、`per`（最近 250 交易日）、`revenue`（最近 60 個月）、`chips`（最近 250 交易日）、`margin`（最近 120 交易日）、`peers`、`pcf`。
+`prices_adj`（本系統還原價，最近 250 交易日）、`qf`（已拆單季、TTM、比率）、`per`（最近 250 交易日）、`revenue`（最近 60 個月）、`chips`（最近 250 交易日）、`margin`（最近 120 交易日）、`peers`、`dividend_recent`（最近 5 筆現金股利與除息日）、`pcf`。
 1. **時間四種，不要混**：①交易日（價、PER、籌碼、融資券）；②營收所屬月（`revenue.csv` 的 `month`）；③財報季（`period_end`＝季末日）；④資料產出時間（上方，台北）。`revenue.csv` 的 `announced` 是**抓取日，不是公布日**。
 2. **單位**：法人買賣（`chips.csv`）是**股**；融資券（`margin.csv`）是**張**（1 張＝1000 股）；成交量是股；財報與營收金額是**元**；`qf.csv` 比率是比例（0.12＝12%）；`peers.csv` 的 `_pct` 欄與殖利率是百分比數字。
 3. **還原**：`prices_adj.csv` 是還原價（含除權息並補正分割／面額變更），適合算報酬均線；日線只留最近 250 交易日（長期價格看 `multiples_hist` 的 `price_adj`）。
@@ -500,6 +500,19 @@ def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | Non
     D.update({"px": px_, "per": per_, "fin": fin_, "div": _g(bd.dividends, code), "rev": _g(bd.revenue, code), "chips": _g(bd.chips, code),
               "margin": _g(bd.margin, code), "qf": _g(quarterly_factors, fin_) if not fin_.empty else fin_, "mh": _g(_vi.load_mh, code)})
 
+    def dividend_recent():
+        d = _g(bd.dividends, code)
+        if d.empty:
+            raise RuntimeError("bundle dividend.parquet 沒有此股列")
+        d = d.sort_values("year").tail(5)
+        cash = d["CashEarningsDistribution"].fillna(0) + d["CashStatutorySurplus"].fillna(0)
+        ex = pd.to_datetime(d["CashExDividendTradingDate"], errors="coerce").dt.strftime("%Y-%m-%d")
+        df = pd.DataFrame({"year": d["year"].values, "cash": cash.values, "ex_date": ex.values})
+        put("basis/dividend_recent.csv", df, "bundle dividend.parquet（bundle_data.dividends；每股現金股利已配股修正）",
+            {"year": "股利所屬年度", "cash": "每股現金股利（元）＝盈餘分配＋公積分配", "ex_date": "除息交易日"}, None,
+            "只留最近 5 筆；ex_date 空白＝來源無除息日")
+    safe("basis/dividend_recent.csv", dividend_recent)
+
     def factor_row(track):
         df = read_derived(f"factors_{track}")
         hit = df[df["ticker"].astype(str).str.split(".").str[0] == code]
@@ -774,6 +787,7 @@ def build_brief(files: dict[str, bytes]) -> str:
     sc = jdata("analysis/stock_class.json")
     qf = csv("basis/qf.csv")
     rev = csv("basis/revenue.csv")
+    per_csv = csv("basis/per.csv")
     chips = csv("basis/chips.csv")
     margin = csv("basis/margin.csv")
     price = num((vc or {}).get("price"))
@@ -781,7 +795,7 @@ def build_brief(files: dict[str, bytes]) -> str:
     is_fin = None if not industry else ("金融" in str(industry))
 
     L: list[str] = []
-    L.append(f"# {code} {name} 股市雷達摘要（brief v2）".replace("  ", " "))
+    L.append(f"# {code} {name} 股市雷達摘要（brief v3）".replace("  ", " "))
     L.append("本摘要是股市雷達規則產出，不是官方資料，也不是投資建議。")
 
     # ---- 資料截止
@@ -796,9 +810,24 @@ def build_brief(files: dict[str, bytes]) -> str:
     kind2 = f"{dtype}；{kind}" if dtype else kind
     L.append(row("估值路徑", lambda: f"{vc['route']}（{kind2}）", "val_card.json"))
 
+    # ---- 基本資料
+    L.append("\n## 基本資料")
+    mk_ = comp.get("market")
+    mkt_zh = {"twse": "上市", "tpex": "上櫃"}.get(str(mk_).lower(), mk_) if mk_ else None
+    L.append(row("市場別", lambda: mkt_zh, "manifest.json"))
+    L.append(row("Yahoo 代號", lambda: f"{code}.{'TWO' if str(mk_).lower() == 'tpex' else 'TW'}" if mk_ else None, "manifest.json"))
+    L.append(row("產業別", lambda: comp.get("industry"), "manifest.json"))
+    L.append(row("市值", lambda: f"{float(comp['market_cap_yuan']) / 1e8:.0f} 億元（市值排名 {comp['mktcap_rank']}）", "manifest.json"))
+    L.append(row("上市日", lambda: comp.get("listed_date"), "manifest.json"))
+
     # ---- 價格與雷達估值
     L.append("\n## 價格與雷達估值")
     L.append(row("現價", lambda: f"{f1(price)}（{vc['px_date']}）", "val_card.json"))
+
+    def curmult():
+        t = per_csv.dropna(how="all", subset=["per", "pbr", "dividend_yield"]).sort_values("date").iloc[-1]
+        return f"本益比 {num(t['per'])}／淨值比 {num(t['pbr'])}／殖利率 {num(t['dividend_yield'])}%（{t['date']}）"
+    L.append(row("目前倍數", curmult, "per.csv"))
 
     def pr3(key):
         p = vc[key]
@@ -818,7 +847,7 @@ def build_brief(files: dict[str, bytes]) -> str:
     L.append(row("價位", lv, "price_levels.json"))
 
     # ---- 估值材料
-    L.append("\n## 估值材料（雷達模型的一種意見，不是目標價起點）")
+    L.append("\n## 雷達三價算法（照抄，不是目標價）")
 
     def base_lines():
         fp, tp = vc.get("fwd_prices"), vc.get("prices")
@@ -924,6 +953,22 @@ def build_brief(files: dict[str, bytes]) -> str:
         L.append(row("毛利率", lambda: f"{num(last_qf()['gross_margin']) * 100:.1f}%（{last_qf()['period_end']}）", "qf.csv"))
     L.append(row("營益率", lambda: f"{num(last_qf()['ttm_op_income']) / num(last_qf()['ttm_revenue']) * 100:.1f}%（近四季營益／營收）", "qf.csv"))
     L.append(row("ROE", lambda: f"{num(last_qf()['roe']) * 100:.1f}%", "qf.csv"))
+
+    def qmargin(col):
+        if is_fin:
+            return "不適用（金融業）"
+        t = qf.dropna(subset=["eps"]).tail(8)
+        if t.empty:
+            return None
+        parts = []
+        for _, r in t.iterrows():
+            d = pd.Timestamp(r["period_end"])
+            rv_, v_ = num(r["revenue"]), num(r[col])
+            cell = "—" if rv_ is None or rv_ <= 0 or v_ is None else f"{v_ / rv_ * 100:.1f}%"
+            parts.append(f"{d.year}Q{(d.month - 1) // 3 + 1} {cell}")
+        return "　".join(parts)
+    L.append(row("近 8 季單季毛利率", lambda: qmargin("gross_profit"), "qf.csv"))
+    L.append(row("近 8 季單季營益率", lambda: qmargin("op_income"), "qf.csv"))
     if not is_fin:
         L.append(row("自由現金流（億元）", lambda: f"{num(last_qf()['ttm_fcf']) / 1e8:.1f}", "qf.csv"))
 
@@ -993,11 +1038,67 @@ def build_brief(files: dict[str, bytes]) -> str:
         return "；".join(cells[:h]) + "\n" + "；".join(cells[h:])
     L.append(row("行情", mk, "market.json"))
 
+    # ---- 股利與除權息
+    L.append("\n## 股利與除權息")
+
+    def divs():
+        t = csv("basis/dividend_recent.csv")
+        t = t.sort_values("year", ascending=False).head(5)
+        cells = []
+        for _, r in t.iterrows():
+            ex = r.get("ex_date")
+            extxt = f"（除息 {ex}）" if isinstance(ex, str) and ex else ""
+            cells.append(f"{int(r['year'])} {float(r['cash']):g} 元{extxt}")
+        return "；".join(cells) if cells else None
+    L.append(row("近年現金股利", divs, "dividend_recent.csv"))
+
+    # ---- 同業
+    L.append("\n## 同業（官方產業別市值前 5，機械挑選，不代表真正競品）")
+    pe_ = csv("basis/peers.csv")
+    if pe_ is None:
+        L.append(f"同業：{_NODATA}（缺 peers.csv）")
+    else:
+        def nz(v, suf=""):
+            x = num(v)
+            return "—" if x is None else f"{x:g}{suf}"
+        oth = pe_[~pe_["is_target"].astype(str).str.lower().isin(["true", "1"])]
+        if oth.empty:
+            L.append(f"同業：{_NODATA}（缺 peers.csv）")
+        for _, r in oth.iterrows():
+            rm = r.get("rev_month")
+            gq = r.get("gross_margin_quarter")
+            L.append(f"{r['name']}({r['ticker']})：本益比 {nz(r['per'])}／淨值比 {nz(r['pbr'])}／殖利率 {nz(r['dividend_yield'], '%')}"
+                     f"／營收年增 {nz(r['rev_yoy_pct'], '%')}（{rm if isinstance(rm, str) else '—'}）"
+                     f"／毛利率 {nz(r['gross_margin_pct'], '%')}（{gq if isinstance(gq, str) else '—'}）")
+
+    # ---- 公布時程
+    L.append("\n## 接下來的公布時程（法定期限）")
+
+    def next_rev():
+        y, m = int(str(dc["revenue_month"])[:4]), int(str(dc["revenue_month"])[5:7])
+
+        def add(k):
+            t = y * 12 + (m - 1) + k
+            return f"{t // 12}-{t % 12 + 1:02d}"
+        return f"{add(1)} 營收，期限 {add(2)}-10"
+    L.append(row("下次月營收", next_rev, "manifest.json"))
+
+    def next_fin():
+        q = pd.Timestamp(dc["financials_quarter"])
+        y = q.year
+        nxt = {(3, 31): ("Q2", f"{y}-08-14"), (6, 30): ("Q3", f"{y}-11-14"),
+               (9, 30): ("年報", f"{y + 1}-03-31"), (12, 31): ("Q1", f"{y + 1}-05-15")}[(q.month, q.day)]
+        if is_fin:
+            return f"{nxt[0]}，期限依金融業法定期限"
+        return f"{nxt[0]}，期限 {nxt[1]}"
+    L.append(row("下次財報", next_fin, "manifest.json"))
+
     # ---- 讀法
     L.append("\n## 讀法")
-    L.append("完整數據在同一包的 analysis/、basis/（補充時才需要）。")
+    L.append("AI 報告只需要本摘要＋技能 A；同一包的 analysis/、basis/ 是原始數據，供使用者自行查核。")
     L.append("各段數字的來源檔：價格與估值＝val_card、price_levels；倍數＝multiples_summary；EPS 與獲利＝qf；營收＝revenue；"
-             "體檢＝checklist、fscore、stock_class、list_status；籌碼＝chips、margin；市場＝market。")
+             "體檢＝checklist、fscore、stock_class、list_status；籌碼＝chips、margin；市場＝market；"
+             "基本資料＝manifest；股利＝dividend_recent；同業＝peers；時程＝manifest 推算。")
     txt = "\n".join(L) + "\n"
     if len(txt) > BRIEF_MAX_CHARS:
         txt = txt[:BRIEF_MAX_CHARS - 1] + "…"

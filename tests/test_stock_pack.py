@@ -171,8 +171,9 @@ def test_build_pack_v13_layout():
     assert "ticker" not in pd.read_csv(io.BytesIO(r.files["analysis/multiples_hist.csv"])).columns
 
 
-_BRIEF_HEADS = ["## 資料截止", "## 價格與雷達估值", "## 估值材料（雷達模型的一種意見，不是目標價起點）", "## EPS 與倍數", "## 營收（近 13 個月）",
-                "## 獲利品質（近四季）", "## 雷達體檢", "## 籌碼（近 20 交易日）", "## 市場（近 1 個月）", "## 讀法"]
+_BRIEF_HEADS = ["## 資料截止", "## 基本資料", "## 價格與雷達估值", "## 雷達三價算法（照抄，不是目標價）", "## EPS 與倍數", "## 營收（近 13 個月）",
+                "## 獲利品質（近四季）", "## 雷達體檢", "## 籌碼（近 20 交易日）", "## 市場（近 1 個月）", "## 股利與除權息",
+                "## 同業（官方產業別市值前 5，機械挑選，不代表真正競品）", "## 接下來的公布時程（法定期限）", "## 讀法"]
 
 
 @pytest.fixture(scope="module")
@@ -184,7 +185,7 @@ def pack2317():
 def test_brief_sections_and_size(pack2317):
     b = pack2317.files["brief.md"].decode("utf-8")
     pos = [b.index(h) for h in _BRIEF_HEADS]
-    assert pos == sorted(pos) and b.count("\n## ") == 10
+    assert pos == sorted(pos) and b.count("\n## ") == 14
     assert len(b) <= sp.BRIEF_MAX_CHARS
     assert "本摘要是股市雷達規則產出，不是官方資料，也不是投資建議。" in b
     assert any(f["file"] == "brief.md" and f["source"] == "build_brief" for f in pack2317.manifest["files"])
@@ -247,3 +248,78 @@ def test_json_compact_and_rounded(pack2317):
     txt = pack2317.files["basis/prices_adj.csv"].decode("utf-8")
     for tok in re.findall(r"\d+\.(\d+)", txt):
         assert len(tok) <= 4
+
+
+# ---------------- brief v3（合成輸入，不需要 bundle）----------------
+def _v3_files(market="twse", industry="其他電子業", rev_month="2026-10", fin_q="2026-09-30", per_rows=None, qf_rows=None, extra=None):
+    mf = {"ticker": "5493", "pack_version": "v1.5", "generated_at_taipei": "2026-11-30 18:00:00 (台北)",
+          "data_cutoff": {"prices": "2026-11-27", "revenue_month": rev_month, "financials_quarter": fin_q},
+          "company": {"name": "三聯", "market": market, "industry": industry, "market_cap_yuan": 3093199387.0, "mktcap_rank": 900, "listed_date": "2001-01-01"}}
+    files = {"manifest.json": json.dumps(mf, ensure_ascii=False).encode("utf-8")}
+    if per_rows is not None:
+        files["basis/per.csv"] = pd.DataFrame(per_rows, columns=["date", "per", "pbr", "dividend_yield"]).to_csv(index=False).encode("utf-8")
+    if qf_rows is not None:
+        files["basis/qf.csv"] = pd.DataFrame(qf_rows, columns=["period_end", "eps", "revenue", "gross_profit", "op_income"]).to_csv(index=False).encode("utf-8")
+    for k, v in (extra or {}).items():
+        files[k] = v.to_csv(index=False).encode("utf-8")
+    return files
+
+
+def test_brief_v3_basic_info():
+    b = sp.build_brief(_v3_files(market="tpex"))
+    assert "市場別：上櫃" in b and "Yahoo 代號：5493.TWO" in b and "股市雷達摘要（brief v3）" in b
+    b2 = sp.build_brief(_v3_files(market="twse"))
+    assert "市場別：上市" in b2 and "Yahoo 代號：5493.TW" in b2 and "市值：31 億元（市值排名 900）" in b2
+
+
+def test_brief_v3_current_multiples():
+    b = sp.build_brief(_v3_files(per_rows=[["2026-11-26", 12.0, 1.5, 3.9], ["2026-11-27", 12.33, 1.61, 3.81]]))
+    assert "本益比 12.33" in b and "淨值比 1.61" in b and "殖利率 3.81%（2026-11-27）" in b
+
+
+def test_brief_v3_quarterly_margins():
+    q = [["2026-03-31", 1.0, 1000, 128, 50], ["2026-06-30", 1.0, 0, 10, 5]]
+    b = sp.build_brief(_v3_files(qf_rows=q))
+    gl = next(l for l in b.splitlines() if l.startswith("近 8 季單季毛利率："))
+    assert "2026Q1 12.8%" in gl and "2026Q2 —" in gl
+    ol = next(l for l in b.splitlines() if l.startswith("近 8 季單季營益率："))
+    assert "2026Q1 5.0%" in ol
+
+
+def test_brief_v3_margins_financial_na():
+    q = [["2026-03-31", 1.0, 1000, 128, 50]]
+    b = sp.build_brief(_v3_files(industry="金融保險業", qf_rows=q))
+    assert "近 8 季單季毛利率：不適用（金融業）" in b and "近 8 季單季營益率：不適用（金融業）" in b
+
+
+def test_brief_v3_dividend_section():
+    d = pd.DataFrame({"year": [2024, 2025], "cash": [2.5, 3.0], "ex_date": ["2024-07-10", "2025-07-15"]})
+    b = sp.build_brief(_v3_files(extra={"basis/dividend_recent.csv": d}))
+    line = next(l for l in b.splitlines() if l.startswith("近年現金股利："))
+    assert line.index("2025 3 元（除息 2025-07-15）") < line.index("2024 2.5 元（除息 2024-07-10）")
+
+
+def test_brief_v3_peers_section():
+    p = pd.DataFrame([
+        {"ticker": 5493, "name": "三聯", "is_target": True, "per": 12.33, "pbr": 1.61, "dividend_yield": 3.81, "rev_month": "2026-10", "rev_yoy_pct": 48.2, "gross_margin_pct": 13.86, "gross_margin_quarter": "2026-09-30"},
+        {"ticker": 2317, "name": "鴻海", "is_target": False, "per": 13.25, "pbr": 1.56, "dividend_yield": 3.27, "rev_month": "2026-10", "rev_yoy_pct": 45.73, "gross_margin_pct": 6.02, "gross_margin_quarter": "2026-09-30"},
+        {"ticker": 2330, "name": "台積電", "is_target": False, "per": None, "pbr": 5.0, "dividend_yield": 1.0, "rev_month": None, "rev_yoy_pct": None, "gross_margin_pct": None, "gross_margin_quarter": None}])
+    b = sp.build_brief(_v3_files(extra={"basis/peers.csv": p}))
+    assert "鴻海(2317)：本益比 13.25／淨值比 1.56／殖利率 3.27%／營收年增 45.73%（2026-10）／毛利率 6.02%（2026-09-30）" in b
+    assert "台積電(2330)：本益比 —" in b
+    assert "三聯(5493)" not in b
+
+
+def test_brief_v3_schedule():
+    b = sp.build_brief(_v3_files(rev_month="2026-10", fin_q="2026-09-30"))
+    assert "2026-11 營收，期限 2026-12-10" in b and "年報，期限 2027-03-31" in b
+    b2 = sp.build_brief(_v3_files(fin_q="2026-12-31"))
+    assert "Q1，期限 2027-05-15" in b2
+    b3 = sp.build_brief(_v3_files(industry="金融保險業", fin_q="2026-06-30"))
+    assert "Q3，期限依金融業法定期限" in b3
+
+
+def test_brief_v3_missing_new_files():
+    b = sp.build_brief(_v3_files())
+    assert "近年現金股利：無資料（缺 dividend_recent.csv）" in b
+    assert "同業：無資料（缺 peers.csv）" in b
