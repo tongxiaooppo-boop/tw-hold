@@ -1206,7 +1206,7 @@ def build_brief(files: dict[str, bytes]) -> str:
                     sj = str(r["subject"])
                     sj = sj if len(sj) <= 80 else sj[:80] + "…"
                     L.append(f"- {r['date']} {sj}")
-            ir = nws[(nws["date"] >= start365) & nws["subject"].str.contains("法人說明會|法說會", regex=True)]
+            ir = nws[(nws["date"] >= start365) & nws["subject"].str.contains("法人說明會|投資人說明會|法說會", regex=True)]
             L.append(f"近 1 年法說會：{len(ir)} 場" + (f"（最近 {ir.iloc[0]['date']}）" if len(ir) else ""))
             L.append("（只列主旨；內文請至公開資訊觀測站查詢）")
         except Exception:  # noqa: BLE001

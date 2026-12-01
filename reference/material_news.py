@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import ssl
 import time
 import urllib.request
 from datetime import datetime, timedelta
@@ -15,6 +16,11 @@ TWSE_URL = "https://openapi.twse.com.tw/v1/opendata/t187ap04_L"
 TPEX_URL = "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap04_O"
 COLS = ["date", "time", "stock_id", "name", "market", "subject", "clause", "fact_date", "source"]
 KEEP_DAYS = 365
+
+# Python 3.13+ 預設開 VERIFY_X509_STRICT，證交所／櫃買憑證缺 Subject Key Identifier 會被拒（同 scripts/pcf_fetchers.py）；
+# 只關嚴格模式，憑證鏈與主機名仍照常驗證。
+_CTX = ssl.create_default_context()
+_CTX.verify_flags &= ~ssl.VERIFY_X509_STRICT
 
 
 def roc_to_iso(s) -> str | None:
@@ -53,7 +59,7 @@ def fetch_json(url: str, timeout: int = 30, tries: int = 3) -> list[dict]:
     for i in range(tries):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=timeout) as r:
+            with urllib.request.urlopen(req, timeout=timeout, context=_CTX) as r:
                 return json.loads(r.read().decode("utf-8"))
         except Exception as e:  # noqa: BLE001
             last = e
