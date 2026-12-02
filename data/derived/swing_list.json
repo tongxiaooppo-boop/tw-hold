@@ -1,7 +1,7 @@
 {
   "_meta": {
     "trading_date": "2026-12-01",
-    "rebuilt_at": "2026-12-01T15:24:35+00:00",
+    "rebuilt_at": "2026-12-02T05:50:20+00:00",
     "bundle_schema": 1,
     "universe_filtered": true,
     "note": "universe.parquet：616 檔",

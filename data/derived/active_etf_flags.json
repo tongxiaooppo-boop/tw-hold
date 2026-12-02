@@ -3,10 +3,10 @@
   "source": "自建 PCF（統一／復華／群益／中信官網每日揭露）",
   "anchor_date": "2026-12-01",
   "market_date": "2026-12-01",
-  "fetched_at": "2026-12-01T15:25:14+00:00",
+  "fetched_at": "2026-12-02T05:51:03+00:00",
   "total_etfs": 6,
-  "synced_etfs": 5,
-  "stale_etfs": 1,
+  "synced_etfs": 6,
+  "stale_etfs": 0,
   "max_span_days": 1,
   "multi_day_etfs": [],
   "funds": {
@@ -86,77 +86,18 @@
     "premium_skipped": false
    },
    "00406A": {
-    "synced": false,
-    "date": "2026-11-30",
-    "moved_n": 0,
-    "lagging": true,
-    "own": {
-     "prev_date": "2026-11-27",
-     "date": "2026-11-30",
-     "span_days": 1,
-     "moved_n": 15,
-     "buys": [
-      "1303",
-      "1519",
-      "1560",
-      "2345",
-      "2454",
-      "3017",
-      "3665",
-      "6223",
-      "6285"
-     ],
-     "sells": [
-      "2327",
-      "3037",
-      "3189",
-      "6147",
-      "6274",
-      "8046"
-     ],
-     "names": {
-      "1303": "南亞塑膠工業",
-      "1519": "華城電機",
-      "1560": "中國砂輪企業",
-      "2327": "國巨*",
-      "2345": "智邦科技",
-      "2454": "聯發科技",
-      "3017": "奇鋐科技",
-      "3037": "欣興電子",
-      "3189": "景碩科技",
-      "3665": "貿聯控股",
-      "6147": "頎邦科技",
-      "6223": "旺矽科技",
-      "6274": "台燿科技",
-      "6285": "啟碁科技",
-      "8046": "南亞電路板"
-     },
-     "qty": {
-      "1303": 2000000,
-      "1519": 250000,
-      "1560": 163000,
-      "2327": -1220000,
-      "2345": 300000,
-      "2454": 90000,
-      "3017": 105000,
-      "3037": -250000,
-      "3189": -700000,
-      "3665": 315000,
-      "6147": -4000000,
-      "6223": 39000,
-      "6274": -500000,
-      "6285": 1500000,
-      "8046": -1600000
-     },
-     "exit_notes": {}
-    },
-    "aum": 185575677854.0,
-    "aum_prev": 174155965826.0,
-    "navps": 7.016475143487952,
-    "navps_prev": 6.6177324312347485,
-    "close": 7.04,
-    "close_date": "2026-11-30",
-    "premium_pct": 0.33528026581668524,
+    "synced": true,
+    "date": "2026-12-01",
+    "prev_date": "2026-11-30",
+    "span_days": 1,
+    "moved_n": 15,
+    "aum": 190407299734.0,
+    "aum_prev": 185575677854.0,
+    "navps": 7.184350990613839,
+    "navps_prev": 7.016475143487952,
+    "close": 7.24,
+    "close_date": "2026-12-01",
+    "premium_pct": 0.774586451286483,
     "premium_skipped": false
    }
   },
@@ -203,22 +144,45 @@
    },
    "exit_notes": {}
   },
+  "3037": {
+   "name": "欣興",
+   "industry": null,
+   "net_shares": -907000,
+   "net_amount": -708367000,
+   "issuer_count": 1,
+   "consensus": -1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [],
+   "sellers": [
+    "00406A"
+   ],
+   "kind": "sell",
+   "by_fund": {
+    "00981A": 93000,
+    "00406A": -1000000
+   },
+   "exit_notes": {}
+  },
   "3189": {
    "name": "景碩",
    "industry": null,
-   "net_shares": 4811000,
-   "net_amount": 2920277000,
-   "issuer_count": 1,
-   "consensus": 1,
+   "net_shares": 3811000,
+   "net_amount": 2313277000,
+   "issuer_count": 2,
+   "consensus": 0,
    "consensus_strong": false,
    "span_days": 1,
    "buyers": [
     "00981A"
    ],
-   "sellers": [],
+   "sellers": [
+    "00406A"
+   ],
    "kind": "buy",
    "by_fund": {
-    "00981A": 4811000
+    "00981A": 4811000,
+    "00406A": -1000000
    },
    "exit_notes": {}
   },
@@ -267,38 +231,42 @@
   "3665": {
    "name": "貿聯-KY",
    "industry": null,
-   "net_shares": 50000,
-   "net_amount": 91250000,
-   "issuer_count": 1,
-   "consensus": 1,
-   "consensus_strong": false,
+   "net_shares": 300000,
+   "net_amount": 547500000,
+   "issuer_count": 2,
+   "consensus": 2,
+   "consensus_strong": true,
    "span_days": 1,
    "buyers": [
+    "00406A",
     "00981A"
    ],
    "sellers": [],
-   "kind": "buy",
+   "kind": "consensus_buy",
    "by_fund": {
-    "00981A": 50000
+    "00981A": 50000,
+    "00406A": 250000
    },
    "exit_notes": {}
   },
   "3711": {
    "name": "日月光投控",
    "industry": null,
-   "net_shares": 1036000,
-   "net_amount": 591556000,
-   "issuer_count": 1,
-   "consensus": 1,
-   "consensus_strong": false,
+   "net_shares": 1936000,
+   "net_amount": 1105456000,
+   "issuer_count": 2,
+   "consensus": 2,
+   "consensus_strong": true,
    "span_days": 1,
    "buyers": [
+    "00406A",
     "00981A"
    ],
    "sellers": [],
-   "kind": "buy",
+   "kind": "consensus_buy",
    "by_fund": {
-    "00981A": 1036000
+    "00981A": 1036000,
+    "00406A": 900000
    },
    "exit_notes": {}
   },
@@ -324,19 +292,21 @@
   "1560": {
    "name": "中砂",
    "industry": null,
-   "net_shares": 200000,
-   "net_amount": 152000000,
-   "issuer_count": 1,
-   "consensus": 1,
-   "consensus_strong": false,
+   "net_shares": 700000,
+   "net_amount": 532000000,
+   "issuer_count": 2,
+   "consensus": 2,
+   "consensus_strong": true,
    "span_days": 1,
    "buyers": [
-    "00403A"
+    "00403A",
+    "00406A"
    ],
    "sellers": [],
-   "kind": "buy",
+   "kind": "consensus_buy",
    "by_fund": {
-    "00403A": 200000
+    "00403A": 200000,
+    "00406A": 500000
    },
    "exit_notes": {}
   },
@@ -457,19 +427,22 @@
   "6274": {
    "name": "台燿",
    "industry": null,
-   "net_shares": 495000,
-   "net_amount": 406889050,
-   "issuer_count": 1,
-   "consensus": 1,
+   "net_shares": -53000,
+   "net_amount": -43566950,
+   "issuer_count": 2,
+   "consensus": 0,
    "consensus_strong": false,
    "span_days": 1,
    "buyers": [
     "00982A"
    ],
-   "sellers": [],
-   "kind": "buy",
+   "sellers": [
+    "00406A"
+   ],
+   "kind": "sell",
    "by_fund": {
-    "00982A": 495000
+    "00982A": 495000,
+    "00406A": -548000
    },
    "exit_notes": {}
   },
@@ -622,6 +595,183 @@
    "kind": "buy",
    "by_fund": {
     "00992A": 76000
+   },
+   "exit_notes": {}
+  },
+  "1303": {
+   "name": "南亞塑膠工業",
+   "industry": null,
+   "net_shares": 1000000,
+   "net_amount": 267000000,
+   "issuer_count": 1,
+   "consensus": 1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [
+    "00406A"
+   ],
+   "sellers": [],
+   "kind": "buy",
+   "by_fund": {
+    "00406A": 1000000
+   },
+   "exit_notes": {}
+  },
+  "2308": {
+   "name": "台達電子工業",
+   "industry": null,
+   "net_shares": 200000,
+   "net_amount": 233000000,
+   "issuer_count": 1,
+   "consensus": 1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [
+    "00406A"
+   ],
+   "sellers": [],
+   "kind": "buy",
+   "by_fund": {
+    "00406A": 200000
+   },
+   "exit_notes": {}
+  },
+  "2327": {
+   "name": "國巨*",
+   "industry": null,
+   "net_shares": -1200000,
+   "net_amount": -447600000,
+   "issuer_count": 1,
+   "consensus": -1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [],
+   "sellers": [
+    "00406A"
+   ],
+   "kind": "sell",
+   "by_fund": {
+    "00406A": -1200000
+   },
+   "exit_notes": {
+    "00406A": "出清"
+   }
+  },
+  "2330": {
+   "name": "台灣積體電路製造",
+   "industry": null,
+   "net_shares": 170000,
+   "net_amount": 387600000,
+   "issuer_count": 1,
+   "consensus": 1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [
+    "00406A"
+   ],
+   "sellers": [],
+   "kind": "buy",
+   "by_fund": {
+    "00406A": 170000
+   },
+   "exit_notes": {}
+  },
+  "2449": {
+   "name": "京元電子",
+   "industry": null,
+   "net_shares": -2410000,
+   "net_amount": -468745000,
+   "issuer_count": 1,
+   "consensus": -1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [],
+   "sellers": [
+    "00406A"
+   ],
+   "kind": "sell",
+   "by_fund": {
+    "00406A": -2410000
+   },
+   "exit_notes": {
+    "00406A": "出清"
+   }
+  },
+  "3017": {
+   "name": "奇鋐科技",
+   "industry": null,
+   "net_shares": 180000,
+   "net_amount": 522000000,
+   "issuer_count": 1,
+   "consensus": 1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [
+    "00406A"
+   ],
+   "sellers": [],
+   "kind": "buy",
+   "by_fund": {
+    "00406A": 180000
+   },
+   "exit_notes": {}
+  },
+  "3264": {
+   "name": "欣銓科技",
+   "industry": null,
+   "net_shares": 2181000,
+   "net_amount": 381675000,
+   "issuer_count": 1,
+   "consensus": 1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [
+    "00406A"
+   ],
+   "sellers": [],
+   "kind": "buy",
+   "by_fund": {
+    "00406A": 2181000
+   },
+   "exit_notes": {}
+  },
+  "6147": {
+   "name": "頎邦科技",
+   "industry": null,
+   "net_shares": -3077000,
+   "net_amount": -429241500,
+   "issuer_count": 1,
+   "consensus": -1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [],
+   "sellers": [
+    "00406A"
+   ],
+   "kind": "sell",
+   "by_fund": {
+    "00406A": -3077000
+   },
+   "exit_notes": {
+    "00406A": "出清"
+   }
+  },
+  "8046": {
+   "name": "南亞電路板",
+   "industry": null,
+   "net_shares": -1000000,
+   "net_amount": -792000000,
+   "issuer_count": 1,
+   "consensus": -1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [],
+   "sellers": [
+    "00406A"
+   ],
+   "kind": "sell",
+   "by_fund": {
+    "00406A": -1000000
    },
    "exit_notes": {}
   }
