@@ -1,0 +1,41 @@
+{
+ "schema": 1,
+ "asof": "2026-12-03",
+ "lines": {
+  "short": {
+   "origin": "live",
+   "status": "ok",
+   "note": "",
+   "n": 1,
+   "scanned": 615,
+   "candidates": [
+    {
+     "t": "6670",
+     "nm": "復盛應用",
+     "px": 280.5,
+     "fs": "2026-12-02",
+     "st": 2
+    }
+   ],
+   "revisions": []
+  },
+  "long_v2": {
+   "origin": "live",
+   "status": "ok",
+   "note": "濾網中（0050 低於 60 日線），不買新股",
+   "n": 0,
+   "candidates": [],
+   "nav": 1993234,
+   "ytd": 0.9932,
+   "revisions": []
+  },
+  "swing": {
+   "origin": "live",
+   "status": "ok",
+   "note": "",
+   "n": 0,
+   "candidates": [],
+   "revisions": []
+  }
+ }
+}
