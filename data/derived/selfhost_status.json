@@ -1,40 +1,40 @@
 {
  "datasets": {
   "raw_prices": {
-   "rows": 5012088,
-   "last_date": "2026-11-30",
+   "rows": 5019953,
+   "last_date": "2026-12-04",
    "last_day_counts": {
-    "TW": 1095,
-    "TWO": 876
+    "TW": 1091,
+    "TWO": 865
    }
   },
   "inst": {
-   "rows": 4329557,
-   "last_date": "2026-11-30",
+   "rows": 4336965,
+   "last_date": "2026-12-04",
    "last_day_counts": {
-    "TW": 1086,
-    "TWO": 786
+    "TW": 1075,
+    "TWO": 768
    }
   },
   "margin": {
-   "rows": 4645551,
-   "last_date": "2026-11-30",
+   "rows": 4653037,
+   "last_date": "2026-12-04",
    "last_day_counts": {
-    "TW": 1063,
-    "TWO": 807
+    "TW": 1064,
+    "TWO": 808
    }
   },
   "corp_actions": {
-   "rows": 18682,
-   "last_date": "2026-12-01"
+   "rows": 18692,
+   "last_date": "2026-12-14"
   },
   "notrade": {
-   "rows": 62747,
-   "last_date": "2026-11-30"
+   "rows": 62869,
+   "last_date": "2026-12-04"
   },
   "refmark": {
-   "rows": 26081,
-   "last_date": "2026-11-30"
+   "rows": 26097,
+   "last_date": "2026-12-04"
   },
   "stophalt": {
    "rows": 25,
