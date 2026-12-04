@@ -1,9 +1,9 @@
 {
-  "trading_date": "2026-12-03",
-  "rebuilt_at": "2026-12-03T21:17:14+00:00",
+  "trading_date": "2026-12-04",
+  "rebuilt_at": "2026-12-04T15:24:08+00:00",
   "bundle_schema": 1,
   "universe_filtered": true,
-  "note": "universe.parquet：615 檔",
+  "note": "universe.parquet：618 檔",
   "u1b_pending": false,
   "has_pe_bands": true,
   "has_fill_rate": true,

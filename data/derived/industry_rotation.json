@@ -1,311 +1,311 @@
 {
- "asof": "2026-12-03",
+ "asof": "2026-12-04",
  "industries": [
   {
    "industry": "資訊服務業",
    "n": 47,
-   "ret_1w": 0.1018,
-   "ret_1m": 0.0108,
+   "ret_1w": 0.1608,
+   "ret_1m": 0.0355,
    "headwind": false,
-   "net_1w": 3.35,
-   "net_1m": 21.14
+   "net_1w": 12.66,
+   "net_1m": 29.66
   },
   {
    "industry": "油電燃氣業",
    "n": 12,
-   "ret_1w": 0.0015,
-   "ret_1m": -0.0279,
+   "ret_1w": -0.0003,
+   "ret_1m": -0.0208,
    "headwind": false,
-   "net_1w": 8.19,
-   "net_1m": 11.25
+   "net_1w": 2.52,
+   "net_1m": 15.85
   },
   {
    "industry": "建材營造",
    "n": 88,
-   "ret_1w": 0.0085,
-   "ret_1m": -0.0356,
+   "ret_1w": 0.0,
+   "ret_1m": -0.0341,
    "headwind": false,
-   "net_1w": 11.86,
-   "net_1m": 47.96
-  },
-  {
-   "industry": "紡織纖維",
-   "n": 52,
-   "ret_1w": 0.0048,
-   "ret_1m": -0.0364,
-   "headwind": false,
-   "net_1w": 16.71,
-   "net_1m": 56.3
-  },
-  {
-   "industry": "食品工業",
-   "n": 34,
-   "ret_1w": 0.0034,
-   "ret_1m": -0.0391,
-   "headwind": false,
-   "net_1w": 1.11,
-   "net_1m": 34.77
-  },
-  {
-   "industry": "其他",
-   "n": 95,
-   "ret_1w": 0.0151,
-   "ret_1m": -0.0399,
-   "headwind": false,
-   "net_1w": -20.51,
-   "net_1m": 27.23
-  },
-  {
-   "industry": "航運業",
-   "n": 34,
-   "ret_1w": 0.02,
-   "ret_1m": -0.0404,
-   "headwind": false,
-   "net_1w": 6.56,
-   "net_1m": 126.68
-  },
-  {
-   "industry": "居家生活",
-   "n": 37,
-   "ret_1w": 0.0076,
-   "ret_1m": -0.0449,
-   "headwind": false,
-   "net_1w": -0.6,
-   "net_1m": 9.98
+   "net_1w": 12.5,
+   "net_1m": 42.48
   },
   {
    "industry": "文化創意業",
    "n": 26,
-   "ret_1w": 0.0052,
-   "ret_1m": -0.0455,
+   "ret_1w": 0.0118,
+   "ret_1m": -0.0404,
    "headwind": false,
-   "net_1w": 16.64,
-   "net_1m": 38.44
+   "net_1w": 15.22,
+   "net_1m": 33.68
+  },
+  {
+   "industry": "航運業",
+   "n": 34,
+   "ret_1w": 0.0114,
+   "ret_1m": -0.0411,
+   "headwind": false,
+   "net_1w": 15.4,
+   "net_1m": 112.19
+  },
+  {
+   "industry": "食品工業",
+   "n": 34,
+   "ret_1w": 0.0027,
+   "ret_1m": -0.043,
+   "headwind": false,
+   "net_1w": 0.39,
+   "net_1m": 30.94
+  },
+  {
+   "industry": "居家生活",
+   "n": 37,
+   "ret_1w": 0.005,
+   "ret_1m": -0.0464,
+   "headwind": false,
+   "net_1w": 0.09,
+   "net_1m": 9.3
+  },
+  {
+   "industry": "紡織纖維",
+   "n": 52,
+   "ret_1w": -0.0008,
+   "ret_1m": -0.0467,
+   "headwind": false,
+   "net_1w": 17.35,
+   "net_1m": 48.7
+  },
+  {
+   "industry": "其他",
+   "n": 95,
+   "ret_1w": 0.0073,
+   "ret_1m": -0.0501,
+   "headwind": false,
+   "net_1w": -18.69,
+   "net_1m": 18.4
   },
   {
    "industry": "觀光餐旅",
    "n": 51,
-   "ret_1w": 0.0,
-   "ret_1m": -0.0463,
+   "ret_1w": -0.0032,
+   "ret_1m": -0.0512,
    "headwind": false,
-   "net_1w": -0.35,
-   "net_1m": -2.05
-  },
-  {
-   "industry": "鋼鐵工業",
-   "n": 48,
-   "ret_1w": 0.0116,
-   "ret_1m": -0.0524,
-   "headwind": false,
-   "net_1w": -1.15,
-   "net_1m": -47.78
-  },
-  {
-   "industry": "運動休閒",
-   "n": 27,
-   "ret_1w": 0.004,
-   "ret_1m": -0.0586,
-   "headwind": false,
-   "net_1w": 0.91,
-   "net_1m": 23.99
-  },
-  {
-   "industry": "生技醫療業",
-   "n": 161,
-   "ret_1w": 0.0159,
-   "ret_1m": -0.0596,
-   "headwind": false,
-   "net_1w": 16.16,
-   "net_1m": 99.21
+   "net_1w": -0.14,
+   "net_1m": -2.68
   },
   {
    "industry": "數位雲端",
    "n": 40,
-   "ret_1w": 0.0658,
-   "ret_1m": -0.0597,
+   "ret_1w": 0.0666,
+   "ret_1m": -0.0524,
    "headwind": false,
-   "net_1w": 2.06,
-   "net_1m": 12.05
+   "net_1w": 6.58,
+   "net_1m": 15.21
   },
   {
-   "industry": "通信網路業",
-   "n": 92,
-   "ret_1w": 0.0667,
-   "ret_1m": -0.0618,
-   "headwind": true,
-   "net_1w": 132.15,
-   "net_1m": 310.33
+   "industry": "鋼鐵工業",
+   "n": 48,
+   "ret_1w": 0.0095,
+   "ret_1m": -0.0558,
+   "headwind": false,
+   "net_1w": -4.05,
+   "net_1m": -47.28
+  },
+  {
+   "industry": "生技醫療業",
+   "n": 161,
+   "ret_1w": 0.0144,
+   "ret_1m": -0.0577,
+   "headwind": false,
+   "net_1w": 16.47,
+   "net_1m": 95.74
+  },
+  {
+   "industry": "運動休閒",
+   "n": 27,
+   "ret_1w": 0.0,
+   "ret_1m": -0.0579,
+   "headwind": false,
+   "net_1w": 0.33,
+   "net_1m": 17.46
   },
   {
    "industry": "農業科技",
    "n": 4,
-   "ret_1w": 0.0035,
-   "ret_1m": -0.0619,
+   "ret_1w": -0.0029,
+   "ret_1m": -0.0732,
    "headwind": false,
    "net_1w": 0.01,
-   "net_1m": 0.02
+   "net_1m": 0.03
   },
   {
    "industry": "電機機械",
    "n": 103,
-   "ret_1w": 0.0352,
-   "ret_1m": -0.0644,
+   "ret_1w": 0.0319,
+   "ret_1m": -0.0734,
    "headwind": false,
-   "net_1w": 30.57,
-   "net_1m": 27.94
+   "net_1w": 44.09,
+   "net_1m": 61.25
   },
   {
-   "industry": "其他電子業",
-   "n": 94,
-   "ret_1w": 0.0592,
-   "ret_1m": -0.0772,
-   "headwind": false,
-   "net_1w": 87.37,
-   "net_1m": 52.69
-  },
-  {
-   "industry": "貿易百貨",
-   "n": 18,
-   "ret_1w": 0.0061,
-   "ret_1m": -0.0773,
-   "headwind": false,
-   "net_1w": -4.87,
-   "net_1m": -21.45
-  },
-  {
-   "industry": "化學工業",
-   "n": 42,
-   "ret_1w": 0.0406,
-   "ret_1m": -0.0794,
-   "headwind": false,
-   "net_1w": -2.18,
-   "net_1m": 4.6
-  },
-  {
-   "industry": "金融保險",
-   "n": 41,
-   "ret_1w": -0.0013,
-   "ret_1m": -0.0804,
-   "headwind": false,
-   "net_1w": -49.76,
-   "net_1m": 173.07
-  },
-  {
-   "industry": "汽車工業",
-   "n": 44,
-   "ret_1w": 0.0255,
-   "ret_1m": -0.081,
-   "headwind": false,
-   "net_1w": 1.59,
-   "net_1m": 2.59
+   "industry": "通信網路業",
+   "n": 92,
+   "ret_1w": 0.0604,
+   "ret_1m": -0.0814,
+   "headwind": true,
+   "net_1w": 130.05,
+   "net_1m": 277.88
   },
   {
    "industry": "水泥工業",
    "n": 7,
-   "ret_1w": 0.0,
-   "ret_1m": -0.0844,
+   "ret_1w": -0.0161,
+   "ret_1m": -0.0825,
    "headwind": false,
-   "net_1w": -3.47,
-   "net_1m": -2.67
+   "net_1w": -5.27,
+   "net_1m": -3.07
   },
   {
    "industry": "橡膠工業",
    "n": 11,
-   "ret_1w": 0.0076,
-   "ret_1m": -0.0867,
+   "ret_1w": 0.0,
+   "ret_1m": -0.0828,
+   "headwind": false,
+   "net_1w": 0.11,
+   "net_1m": -9.5
+  },
+  {
+   "industry": "金融保險",
+   "n": 41,
+   "ret_1w": -0.0019,
+   "ret_1m": -0.0839,
+   "headwind": false,
+   "net_1w": -56.3,
+   "net_1m": 123.96
+  },
+  {
+   "industry": "貿易百貨",
+   "n": 18,
+   "ret_1w": -0.0027,
+   "ret_1m": -0.0849,
+   "headwind": false,
+   "net_1w": -5.57,
+   "net_1m": -22.27
+  },
+  {
+   "industry": "其他電子業",
+   "n": 94,
+   "ret_1w": 0.0498,
+   "ret_1m": -0.0878,
+   "headwind": false,
+   "net_1w": 59.41,
+   "net_1m": 55.45
+  },
+  {
+   "industry": "汽車工業",
+   "n": 44,
+   "ret_1w": 0.0181,
+   "ret_1m": -0.0921,
    "headwind": false,
    "net_1w": 0.95,
-   "net_1m": -9.75
-  },
-  {
-   "industry": "塑膠工業",
-   "n": 25,
-   "ret_1w": 0.0257,
-   "ret_1m": -0.0934,
-   "headwind": false,
-   "net_1w": 32.74,
-   "net_1m": -47.2
-  },
-  {
-   "industry": "綠能環保",
-   "n": 46,
-   "ret_1w": 0.0228,
-   "ret_1m": -0.0969,
-   "headwind": false,
-   "net_1w": -2.26,
-   "net_1m": 5.49
-  },
-  {
-   "industry": "電腦及週邊設備業",
-   "n": 111,
-   "ret_1w": 0.0545,
-   "ret_1m": -0.0976,
-   "headwind": false,
-   "net_1w": 67.82,
-   "net_1m": -2.14
-  },
-  {
-   "industry": "半導體業",
-   "n": 207,
-   "ret_1w": 0.0766,
-   "ret_1m": -0.0985,
-   "headwind": true,
-   "net_1w": 720.25,
-   "net_1m": -2225.53
-  },
-  {
-   "industry": "電子零組件業",
-   "n": 210,
-   "ret_1w": 0.0934,
-   "ret_1m": -0.0988,
-   "headwind": true,
-   "net_1w": 9.05,
-   "net_1m": -757.17
-  },
-  {
-   "industry": "電器電纜",
-   "n": 17,
-   "ret_1w": 0.0222,
-   "ret_1m": -0.0996,
-   "headwind": false,
-   "net_1w": -1.36,
-   "net_1m": -33.21
+   "net_1m": 0.18
   },
   {
    "industry": "電子通路業",
    "n": 38,
-   "ret_1w": 0.0338,
-   "ret_1m": -0.1001,
+   "ret_1w": 0.024,
+   "ret_1m": -0.1007,
    "headwind": false,
-   "net_1w": -1.8,
-   "net_1m": -82.02
+   "net_1w": -2.8,
+   "net_1m": -76.25
+  },
+  {
+   "industry": "電腦及週邊設備業",
+   "n": 111,
+   "ret_1w": 0.052,
+   "ret_1m": -0.1029,
+   "headwind": false,
+   "net_1w": 41.0,
+   "net_1m": -34.63
+  },
+  {
+   "industry": "綠能環保",
+   "n": 46,
+   "ret_1w": 0.0097,
+   "ret_1m": -0.1073,
+   "headwind": false,
+   "net_1w": -2.34,
+   "net_1m": 6.03
+  },
+  {
+   "industry": "塑膠工業",
+   "n": 25,
+   "ret_1w": 0.0097,
+   "ret_1m": -0.1114,
+   "headwind": false,
+   "net_1w": 20.35,
+   "net_1m": -37.78
+  },
+  {
+   "industry": "半導體業",
+   "n": 207,
+   "ret_1w": 0.0709,
+   "ret_1m": -0.1166,
+   "headwind": true,
+   "net_1w": 662.87,
+   "net_1m": -2086.32
   },
   {
    "industry": "玻璃陶瓷",
    "n": 5,
-   "ret_1w": 0.0747,
-   "ret_1m": -0.1116,
+   "ret_1w": 0.0743,
+   "ret_1m": -0.1174,
    "headwind": false,
    "net_1w": 25.13,
-   "net_1m": 78.72
+   "net_1m": 98.05
+  },
+  {
+   "industry": "電器電纜",
+   "n": 17,
+   "ret_1w": 0.0166,
+   "ret_1m": -0.1189,
+   "headwind": true,
+   "net_1w": -2.64,
+   "net_1m": -26.85
+  },
+  {
+   "industry": "電子零組件業",
+   "n": 210,
+   "ret_1w": 0.0719,
+   "ret_1m": -0.1202,
+   "headwind": true,
+   "net_1w": -73.16,
+   "net_1m": -775.82
+  },
+  {
+   "industry": "化學工業",
+   "n": 42,
+   "ret_1w": 0.0272,
+   "ret_1m": -0.1209,
+   "headwind": false,
+   "net_1w": -4.75,
+   "net_1m": 5.29
   },
   {
    "industry": "光電業",
    "n": 117,
-   "ret_1w": 0.0689,
-   "ret_1m": -0.1128,
+   "ret_1w": 0.0532,
+   "ret_1m": -0.1254,
    "headwind": true,
-   "net_1w": 25.86,
-   "net_1m": 117.54
+   "net_1w": -2.44,
+   "net_1m": 91.36
   },
   {
    "industry": "造紙工業",
    "n": 7,
-   "ret_1w": 0.0,
-   "ret_1m": -0.1277,
+   "ret_1w": -0.0144,
+   "ret_1m": -0.1331,
    "headwind": false,
-   "net_1w": -1.32,
-   "net_1m": -4.15
+   "net_1w": -1.56,
+   "net_1m": -4.58
   }
  ]
 }
