@@ -52,3 +52,44 @@ def test_bundle_data_revenue_補mops缺月(tmp_path, monkeypatch):
     out = bd.revenue("2402")
     assert out.revenue.tolist() == [110.0, 120.0]
     assert out.month.iloc[-1] == pd.Timestamp("2026-10-01")
+
+
+def _mops_nov(tmp_path):
+    return pd.DataFrame(dict(code=["6844"], period=["2026-11"], revenue=[400000000.0],
+                             revenue_prev_month=[315494000.0], revenue_last_year=[309982000.0],
+                             first_seen_at=pd.to_datetime(["2026-12-02"])))
+
+
+def test_mops_corrections_只用最新一期(tmp_path):
+    pd.DataFrame(dict(code=["1101"], period=["2026-10"], revenue=[5.0], revenue_prev_month=[1.0],
+                      revenue_last_year=[2.0], first_seen_at=pd.to_datetime(["2026-11-02"]))
+                 ).to_parquet(tmp_path / "2026-10.parquet")
+    _mops_nov(tmp_path).to_parquet(tmp_path / "2026-11.parquet")
+    (tmp_path / "runs.csv").write_text("x\n")
+    out = rm.mops_corrections(tmp_path)
+    got = {(t, m): v for t, m, v in zip(out.ticker, out.month, out.revenue)}
+    assert got == {("6844", "2026-10"): 315494000, ("6844", "2025-11"): 309982000}
+
+
+def test_mops_corrections_asof過濾(tmp_path):
+    _mops_nov(tmp_path).to_parquet(tmp_path / "2026-11.parquet")
+    assert rm.mops_corrections(tmp_path, pd.Timestamp("2026-12-01")).empty
+
+
+def test_apply_corrections_只改既有鍵():
+    long = pd.DataFrame(dict(ticker=["6844", "6844"], month=["2025-11", "2026-10"],
+                             revenue=[280827000.0, 315494000.0],
+                             announced=pd.to_datetime(["2025-12-05", "2026-11-05"])))
+    corr = pd.DataFrame(dict(ticker=["6844"] * 3, month=["2025-11", "2026-10", "2025-12"],
+                             revenue=[309982000.0, 315494000.0, 1.0]))
+    out, ch = rm.apply_corrections(long, corr)
+    assert ch == [dict(ticker="6844", month="2025-11", old=280827000.0, new=309982000.0)]
+    assert len(out) == 2 and out.revenue.tolist() == [309982000.0, 315494000.0]
+    assert (out.dtypes == long.dtypes).all() and list(out.columns) == list(long.columns)
+
+
+def test_apply_corrections_容差內不改():
+    long = pd.DataFrame(dict(ticker=["1101"], month=["2026-10"], revenue=[1000.0]))
+    corr = pd.DataFrame(dict(ticker=["1101"], month=["2026-10"], revenue=[1000.5]))
+    out, ch = rm.apply_corrections(long, corr)
+    assert ch == [] and out.revenue.tolist() == [1000.0]

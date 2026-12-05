@@ -144,8 +144,9 @@ def merge_mops_revenue(rev: pd.DataFrame, code: str, asof: pd.Timestamp,
     （data/revenue_mops/<月>.parquet）已公告的月份，讓早公布的個股前瞻窗口先動（2026-11-03 使用者要求）。
     - bundle 已有的月份以 bundle 為準，MOPS 只補缺的月份。
     - 只收 first_seen_at 的日期 ≤ asof 的列（乾跑用過去的 asof 時不偷看未來）。
+    - MOPS 最新一期的上月／去年同月值（mops_corrections）會更正 bundle 已有的月份（容差 0.1%，不新增列）。
     - 目錄或檔案不存在、讀檔失敗 → 原樣回傳。格式同 bundle_data.revenue：[month(月初 Timestamp), revenue]。"""
-    from reference.revenue_merge import mops_months
+    from reference.revenue_merge import mops_corrections, mops_months
     mm = mops_months(Path(mops_dir), asof)
     mm = mm[mm["ticker"] == str(code)]
     have = set(pd.to_datetime(rev["month"]).dt.to_period("M")) if len(rev) else set()
@@ -156,6 +157,17 @@ def merge_mops_revenue(rev: pd.DataFrame, code: str, asof: pd.Timestamp,
             continue
         add.append({"month": m, "revenue": float(r.revenue)})
         have.add(m)
+    cm = mops_corrections(Path(mops_dir), asof)
+    cm = cm[cm["ticker"] == str(code)]
+    corr = {pd.Period(str(r.month), "M"): float(r.revenue) for r in cm.itertuples()}
+    if len(rev) and corr:
+        per = pd.to_datetime(rev["month"].astype(str)).dt.to_period("M")
+        newv = per.map(corr)
+        old = pd.to_numeric(rev["revenue"], errors="coerce")
+        hit = newv.notna() & ((old - newv).abs() > newv.abs() * 0.001)
+        if hit.any():
+            rev = rev.copy()
+            rev.loc[hit, "revenue"] = newv[hit].astype(rev["revenue"].dtype)
     if not add:
         return rev
     is_ts = pd.api.types.is_datetime64_any_dtype(rev["month"]) or not len(rev)

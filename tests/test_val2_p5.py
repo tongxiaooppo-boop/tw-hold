@@ -177,3 +177,14 @@ def test_merge_mops_revenue_補缺月_官方優先_不看未來(tmp_path):
     assert out.month.iloc[-1] == pd.Timestamp("2026-10-01")
     assert vi.merge_mops_revenue(rev, "2402", pd.Timestamp("2026-11-02"), tmp_path).equals(rev)  # 還沒看到
     assert vi.merge_mops_revenue(rev, "2402", pd.Timestamp("2026-11-03"), tmp_path / "無").equals(rev)
+
+
+def test_merge_mops_revenue_套用上月去年更正(tmp_path):
+    rev = pd.DataFrame(dict(month=pd.to_datetime(["2025-11-01", "2026-10-01"]), revenue=[280827000.0, 315494000.0]))
+    pd.DataFrame(dict(code=["6844"], period=["2026-11"], revenue=[400000000.0],
+                      revenue_prev_month=[315494000.0], revenue_last_year=[309982000.0],
+                      first_seen_at=pd.to_datetime(["2026-12-02"]))).to_parquet(tmp_path / "2026-11.parquet")
+    out = vi.merge_mops_revenue(rev, "6844", pd.Timestamp("2026-12-03"), tmp_path)
+    assert out.revenue.tolist()[0] == 309982000.0 and len(out) == 3   # 2025-11 更正、2026-11 由 MOPS 補
+    early = vi.merge_mops_revenue(rev, "6844", pd.Timestamp("2026-12-01"), tmp_path)
+    assert early.equals(rev)
