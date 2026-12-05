@@ -179,6 +179,8 @@ def main(argv=None) -> int:
         print(f"::warning::找不到事件表 {cp}——股數事件表維持原樣（不更新）")
         return 0
     corp = pd.read_parquet(cp)
+    from selfhost_manual_events import load_manual, merge_manual
+    corp = merge_manual(corp, load_manual())
     old = json.loads(RESOLVED.read_text(encoding="utf-8")) if RESOLVED.exists() else {}
     cache = {k: float(v) for k, v in old.get("twse_bonus", {}).items() if _ok(v)}
     if TWSE_DETAIL.exists():

@@ -1,0 +1,2 @@
+ticker,market,date,type,prev_close,ref_price,factor,evidence
+8101,TW,2024-11-19,cap_reduction,1.90,9.50,5.0,"官方減資表漏列；復牌首日開高低收皆 10.45＝參考價 9.50 漲停；發行股數 72,831,078→22,666,216（tw-stock-data）；Opus 2026-12-05 推算"
