@@ -340,9 +340,14 @@ jobs:
             if ! git pull --rebase origin main; then
               git checkout --theirs -- data/derived/ data/history/ \
                 reference/corporate_actions_resolved.json 2>/dev/null || true
-              # revenue_watch.json 例外：revenue_watch.yml 可能剛推了含新公布公司的版本，
-              # 這輪 checkout 時還沒有那批 data/revenue_mops → 讓遠端版本贏（rebase 中 --ours＝遠端）
-              git checkout --ours -- data/derived/revenue_watch.json 2>/dev/null || true
+              # value_rank.json 例外：revenue_watch.yml 晚班剛推了含新公布月營收的版本，
+              # 這輪 checkout 時還沒有那批 data/revenue_mops → 讓遠端版本贏（rebase 中 --ours＝遠端）。
+              # 2026-11-20 月營收併入估值排行後這行還寫著舊檔名 revenue_watch.json，導致 12/2～12/4 每晚 23:26 的
+              # 新營收被 1 分鐘後的 rebuild 蓋回較舊版（published 70→68 等；T-103，2026-12-05 修）。
+              # 逐檔分開：一次給多個路徑時，任一個不在衝突中整行都不生效
+              for f in data/derived/value_rank.json data/derived/revenue_watch.json; do
+                git checkout --ours -- "$f" 2>/dev/null || true
+              done
               git add -A data/derived/ data/history/ \
                 reference/corporate_actions_resolved.json 2>/dev/null || true
               GIT_EDITOR=true git rebase --continue || { git rebase --abort || true; }
