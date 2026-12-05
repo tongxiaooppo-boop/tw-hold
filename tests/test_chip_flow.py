@@ -124,3 +124,57 @@ def test_卡片_有列但全NaN或缺欄_回空字串不炸():
     assert sa._foreign_short_card(pd.DataFrame({"date": pd.to_datetime(["2026-10-02"])})) == ""
     assert sa._inst_flow_card(pd.DataFrame({"date": pd.to_datetime(["2026-10-02"]), "total": [None],
                                             "foreign": [0], "trust": [0], "dealer": [0]})) == ""
+
+
+def test_plan_days_refetch_existing():
+    from datetime import date, timedelta
+    today = date(2026, 12, 4)
+    have = {today - timedelta(days=i) for i in range(0, 15) if (today - timedelta(days=i)).weekday() < 5}
+    got = fi.plan_days(have, today, True, 14)
+    assert got == [date(2026, 11, 20), *[date(2026, 11, d) for d in (23, 24, 25, 26, 27, 30)],
+                   *[date(2026, 12, d) for d in (1, 2, 3, 4)]]
+    assert len(got) == 11
+
+
+def test_plan_days_fill_gap_outside_refetch():
+    from datetime import date
+    today = date(2026, 12, 4)
+    have = {date(2026, 11, 20), date(2026, 11, 23), date(2026, 11, 25), date(2026, 11, 26), date(2026, 11, 27),
+            date(2026, 11, 30), date(2026, 12, 1), date(2026, 12, 2), date(2026, 12, 3), date(2026, 12, 4)}
+    got = fi.plan_days(have, today, True, 3)
+    assert date(2026, 11, 24) in got
+    assert {date(2026, 12, 1), date(2026, 12, 2), date(2026, 12, 3), date(2026, 12, 4)} <= set(got)
+    assert date(2026, 11, 27) not in got and date(2026, 11, 25) not in got
+
+
+def test_plan_days_no_old_backfill():
+    from datetime import date, timedelta
+    today = date(2026, 12, 4)
+    exp = [today - timedelta(days=i) for i in range(fi.BACKFILL_DAYS, -1, -1)]
+    exp = [d for d in exp if d.weekday() < 5]
+    assert fi.plan_days(set(), today, False, 14) == exp
+
+
+def test_fail_keeps_old(tmp_path, monkeypatch):
+    from datetime import date
+    out = tmp_path / "inst_flow.parquet"
+    d1, d2 = date(2026, 12, 3), date(2026, 12, 4)
+
+    def rec(d, trust):
+        return {"date": pd.Timestamp(d), "foreign": 100, "trust": trust, "dealer": 10, "total": 110 + trust}
+
+    pd.DataFrame([rec(d1, 5), rec(d2, 7)]).to_parquet(out, index=False)
+    monkeypatch.setattr(fi, "OUT", out)
+    monkeypatch.setattr(fi.time, "sleep", lambda s: None)
+    monkeypatch.setattr(fi, "plan_days", lambda *a, **k: [d1, d2])
+
+    def fake(d):
+        if d == d1:
+            raise RuntimeError("boom")
+        return rec(d, 99)
+
+    monkeypatch.setattr(fi, "fetch_day", fake)
+    fi.main([])
+    df = pd.read_parquet(out).set_index("date")
+    assert df.loc[pd.Timestamp(d1), "trust"] == 5
+    assert df.loc[pd.Timestamp(d2), "trust"] == 99

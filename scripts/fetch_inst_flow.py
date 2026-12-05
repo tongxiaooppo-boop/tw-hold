@@ -3,8 +3,12 @@
 ## 資料源
 
 TWSE `https://www.twse.com.tw/rwd/zh/fund/BFI82U?response=json&type=day&dayDate=YYYYMMDD`
-（「三大法人買賣金額統計表」，免金鑰）。**可帶日期查歷史**，所以每次跑都補近 N 天「檔案裡還沒有
-的平日」——首次跑自動回補、漏跑自癒；沒開市的日子 API 回非 OK，直接略過。
+（「三大法人買賣金額統計表」，免金鑰）。**可帶日期查歷史**，所以首次跑自動回補、漏跑自癒；
+沒開市的日子 API 回非 OK，直接略過。
+
+⚠️ 每次都**重抓近 REFETCH_DAYS（14）天並覆寫**（2026-12-05）：Cloudflare 15:23 那班抓到的是 TWSE 的
+初值，官方晚點才定稿（投信差最多）；原本「只抓檔案裡沒有的日期」之後各班就不再更新，數字與官方不同。
+某天抓失敗／回 None 時保留舊值。
 
 ⚠️ openapi.twse.com.tw 的同名端點回的是 HTML，不要用；上面這個 www 的 rwd 路徑才是 JSON。
 ⚠️ 只含**上市**；上櫃（TPEx）不在這支裡。
@@ -13,11 +17,13 @@ TWSE `https://www.twse.com.tw/rwd/zh/fund/BFI82U?response=json&type=day&dayDate=
 另存 TWSE 自己給的「合計」，不自己加（加了跟官方對不上時才看得出來）。
 
 用法：
-    python scripts/fetch_inst_flow.py
+    python scripts/fetch_inst_flow.py [--days N]   # 也可用環境變數 INST_FLOW_DAYS（--days 優先）
 """
 from __future__ import annotations
 
+import argparse
 import json
+import os
 import time
 import urllib.request
 from datetime import date, timedelta
@@ -29,6 +35,7 @@ URL = "https://www.twse.com.tw/rwd/zh/fund/BFI82U?response=json&type=day&dayDate
 OUT = Path(__file__).resolve().parents[1] / "data" / "reference" / "inst_flow.parquet"
 BACKFILL_DAYS = 45     # 首次回補（日曆日）
 REFRESH_DAYS = 14      # 平時補近 N 天缺的平日
+REFETCH_DAYS = 14      # 平時重抓並覆寫近 N 個日曆日（官方初值→定稿）
 SLEEP = 1.5            # TWSE 對連續請求會擋，保守間隔
 UA = {"User-Agent": "Mozilla/5.0"}
 
@@ -69,13 +76,42 @@ def fetch_day(d: date) -> dict | None:
         return parse(json.loads(resp.read().decode("utf-8")))
 
 
-def main() -> None:
+def plan_days(have: set[date], today: date, has_old: bool, refetch_days: int) -> list[date]:
+    """要抓的平日（由舊到新、去重）。純函式、不打網路。
+
+    有舊檔：today 往前 refetch_days 日曆日（含兩端）的平日一律抓（不論 have），
+    再加 REFRESH_DAYS 日曆日內 have 沒有的平日；沒舊檔：BACKFILL_DAYS 內所有平日。
+    """
+    def _days(span: int) -> list[date]:
+        return [today - timedelta(days=i) for i in range(span, -1, -1) if (today - timedelta(days=i)).weekday() < 5]
+
+    if not has_old:
+        return _days(BACKFILL_DAYS)
+    want = set(_days(refetch_days)) | {d for d in _days(REFRESH_DAYS) if d not in have}
+    return sorted(want)
+
+
+def _diff_notice(old_row: pd.Series, new_rec: dict) -> None:
+    names = {"foreign": "外資", "trust": "投信", "dealer": "自營", "total": "合計"}
+    ch = [f"{n} {old_row[k] / 1e8:+.2f}→{new_rec[k] / 1e8:+.2f} 億"
+          for k, n in names.items() if int(old_row[k]) != int(new_rec[k])]
+    if ch:
+        print(f"::notice::{new_rec['date'].date()} 官方數字已更新：" + "、".join(ch))
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--days", type=int, default=None)
+    args = ap.parse_args(argv)
+    days = REFETCH_DAYS
+    env = os.environ.get("INST_FLOW_DAYS", "").strip()
+    if env:
+        days = int(env)
+    if args.days is not None:
+        days = args.days
     old = pd.read_parquet(OUT) if OUT.exists() else None
     have = set(pd.to_datetime(old["date"]).dt.date) if old is not None else set()
-    today = date.today()
-    span = REFRESH_DAYS if old is not None else BACKFILL_DAYS
-    want = [today - timedelta(days=i) for i in range(span, -1, -1)]
-    want = [d for d in want if d.weekday() < 5 and d not in have]
+    want = plan_days(have, date.today(), old is not None, days)
     recs, fails = [], 0
     for d in want:
         try:
@@ -91,6 +127,14 @@ def main() -> None:
     if not recs:
         print(f"這次沒有新增（嘗試 {len(want)} 天，失敗 {fails}；假日或 TWSE 還沒更新）")
         return
+    corrected = 0
+    if old is not None:
+        old_by = {pd.Timestamp(r["date"]): r for _, r in old.iterrows()}
+        for r in recs:
+            o = old_by.get(pd.Timestamp(r["date"]))
+            if o is not None and any(int(o[k]) != int(r[k]) for k in ("foreign", "trust", "dealer", "total")):
+                corrected += 1
+                _diff_notice(o, r)
     new = pd.DataFrame.from_records(recs)
     comb = new if old is None else pd.concat([old, new], ignore_index=True)
     comb = comb.drop_duplicates("date", keep="last").sort_values("date").reset_index(drop=True)
@@ -99,7 +143,7 @@ def main() -> None:
     last = comb.iloc[-1]
     print(f"三大法人 {last['date'].date()} 合計 {last['total'] / 1e8:+.2f} 億"
           f"（外資 {last['foreign'] / 1e8:+.2f}／投信 {last['trust'] / 1e8:+.2f}／自營 {last['dealer'] / 1e8:+.2f}）"
-          f"，新增 {len(recs)} 天，累積 {len(comb)} 天 → {OUT}")
+          f"，抓取 {len(recs)} 天，更正 {corrected} 天，累積 {len(comb)} 天 → {OUT}")
 
 
 if __name__ == "__main__":

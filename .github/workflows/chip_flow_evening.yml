@@ -15,6 +15,10 @@ on:
         type: string
         default: "manual"
         required: false
+      inst_days:
+        type: string
+        default: ""
+        required: false
   schedule:
     - cron: "28 10 * * 1-5"
 
@@ -84,6 +88,8 @@ jobs:
 
       - name: 三大法人買賣超
         continue-on-error: true
+        env:
+          INST_FLOW_DAYS: ${{ inputs.inst_days }}
         run: python scripts/fetch_inst_flow.py
 
       - name: 推到私有 Release
