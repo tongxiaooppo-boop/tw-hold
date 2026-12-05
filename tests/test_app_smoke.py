@@ -449,3 +449,38 @@ def test_回測報告分頁():
     keys = [v for k, v in parts if k == "chart"]
     assert keys == ["nav", "oos"] and set(keys) <= set(report_view.read_charts("swing_stock_v6.md"))
     assert "chart:" not in html
+
+
+def test_buffett_block_沒檔不炸(monkeypatch):
+    import sys
+    sys.path.insert(0, "app")
+    import streamlit_app as app
+    monkeypatch.setattr(app, "_load", lambda name: None)
+    app._buffett_block("2330")
+
+
+def test_buffett_block_缺欄不炸(monkeypatch):
+    import sys
+    sys.path.insert(0, "app")
+    import streamlit_app as app
+    data = {"stocks": {"2330": {"rows": [{"組": "賺錢能力", "項目": "ROE", "門檻": None, "現值": None, "ok": None},
+                                         {"項目": "x", "ok": True}, {"ok": False}], "fin": True}}}
+    monkeypatch.setattr(app, "_load", lambda name: data)
+    app._buffett_block("2330")
+    app._buffett_block("9999")
+
+
+def test_buffett_rank_section_空資料不炸():
+    import sys
+    sys.path.insert(0, "app")
+    import streamlit_app as app
+    app._buffett_rank_section(None)
+    app._buffett_rank_section({"rows": []})
+
+
+def test_buffett_rank_section_缺欄不炸():
+    import sys
+    sys.path.insert(0, "app")
+    import streamlit_app as app
+    app._buffett_rank_section({"rows": [{"ticker": "2330", "name": "台積電", "price": None, "fair": None},
+                                        {"ticker": "2395"}]})

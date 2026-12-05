@@ -188,6 +188,13 @@ jobs:
           TWSWING_BUNDLE_PAT: ${{ secrets.TWSWING_BUNDLE_PAT }}
         run: python build_value_rank.py           # → data/derived/value_rank.json
 
+      # 股神認證：10 年財報檢核＋認證名單價格。掛了不擋其他產出。
+      - name: 股神認證
+        continue-on-error: true
+        env:
+          TWSWING_BUNDLE_PAT: ${{ secrets.TWSWING_BUNDLE_PAT }}
+        run: python build_buffett.py              # → data/derived/buffett_checks.json、buffett_list.json
+
       - name: 短線掃描失敗告警（scanned 過少等）
         if: steps.short_scan.outcome == 'failure'
         env:

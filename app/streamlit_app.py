@@ -2418,6 +2418,70 @@ def _revenue_page(data: dict | None) -> None:
         _rev_view_hold(rows)
 
 
+def _buffett_block(code: str) -> None:
+    """個股查詢：股神認證（data/derived/buffett_checks.json，build_buffett.py 產）。全程 .get()，舊 JSON 不炸。"""
+    data = _load("buffett_checks.json")
+    if not data:
+        return
+    s = (data.get("stocks") or {}).get(code)
+    if not s:
+        return
+    ey = data.get("end_year")
+    span = f"看 {ey - 9}–{ey} 共 10 年財報" if isinstance(ey, int) and not isinstance(ey, bool) else "看近 10 年財報"
+    st.markdown("#### 🏅 股神認證")
+    st.caption(f"巴菲特式好公司檢核：{span}，全部打勾才認證。只看公司好不好，價格看上面的估值速覽。")
+    rows = s.get("rows")
+    rows = rows if isinstance(rows, list) else []
+    total = s.get("total") or 0
+    passed = s.get("passed") or 0
+    if total == 0 or not rows:
+        st.caption("財報未滿 10 年（或中間缺季），不做認證。")
+        return
+    if s.get("certified"):
+        st.success(f"✅ 通過股神認證（{passed}/{total}）")
+    else:
+        st.info(f"未通過（{passed}/{total}）")
+    mark = {True: "✅", False: "❌"}
+    body = [[r.get("組") or "—", r.get("項目") or "—", r.get("門檻") or "—", r.get("現值") or "—",
+             mark.get(r.get("ok"), "—（資料缺）")] for r in rows if isinstance(r, dict)]
+    _vtable(["組", "項目", "門檻", "現值", "狀態"], body, num=set())
+    if s.get("fin"):
+        st.caption("金融業只看 ROE 與獲利穩定（毛利率、負債比、資本支出不適用）。")
+    st.caption("做不到的部分：經營者誠信、能力圈、護城河的質性判斷，要自己看。")
+
+
+def _buffett_rank_section(data: dict | None) -> None:
+    """估值排行分頁：股神認證名單（data/derived/buffett_list.json），依距合理價由低到高。"""
+    st.header("股神認證名單")
+    if not data:
+        st.info("名單還沒產生（每天盤後重算）")
+        return
+    ey = data.get("end_year")
+    span = f"{ey - 9}–{ey}" if isinstance(ey, int) and not isinstance(ey, bool) else "近"
+    st.caption(f"{data.get('asof') or '—'} 收盤。{span}10 年財報全部通過股神認證的 {data.get('certified_n', '—')} 檔，"
+               f"依「距合理價」由低到高。認證只看公司好壞，價格高低看距合理價。")
+
+    def _p(v):
+        return "—" if v is None else _px(float(v))
+
+    def _pct(v):
+        return "—" if v is None else f"{float(v) * 100:+.1f}"
+
+    body = []
+    for r in data.get("rows") or []:
+        name = _RawHtml(_tk_link(r.get("ticker") or "") + " " + _esc(r.get("name") or ""))
+        body.append([name, _p(r.get("price")), _p(r.get("cheap")), _p(r.get("fair")),
+                     _pct(r.get("gap")), r.get("industry") or ""])
+    if body:
+        _vtable(["代號", "股價", "便宜價（元）", "合理價（元）", "距合理價（%）", "產業"], body,
+                num={1, 2, 3, 4}, src={2, 5})   # 手機只留 代號｜股價｜合理價｜距合理價
+    else:
+        st.write("從缺")
+    st.caption("認證門檻：一般產業 ROE 10 年平均 ≥15% 且每年 ≥10%、10 年無虧損、獲利有長大、毛利率 10 年平均 ≥30%、"
+               "負債比 ≤50%、10 年自由現金流為正、資本支出 ≤ 淨利一半；金融業 ROE 10 年平均 ≥10% 且每年 ≥6%、"
+               "無虧損、獲利有長大。合理價依各股歷史倍數，不是買賣建議。")
+
+
 def _value_rank_section(data: dict | None) -> None:
     """「估值排行」分頁：合理價以下排行（data/derived/value_rank.json，build_value_rank.py 產）。
     月營收併入欄位（2026-11-20）：只當資訊，不影響排名。
@@ -2579,6 +2643,10 @@ def _stock_page() -> None:
         card, inputs = _valuation_block(d, f"{code} {stock_name}".strip(), code)
     except Exception as e:  # noqa: BLE001  試算掛掉不連累下面的圖
         st.warning(f"估值速覽算不出來：{type(e).__name__}: {e}")
+    try:
+        _buffett_block(code)
+    except Exception as e:  # noqa: BLE001  認證區掛掉不連累下面的圖
+        st.warning(f"股神認證顯示失敗：{type(e).__name__}: {e}")
 
     if not d["px"].empty:
         end = pd.Timestamp(pd.to_datetime(d["px"]["date"]).max())
@@ -4189,6 +4257,7 @@ def main() -> None:
         _vr_data = _load("value_rank.json")
         _value_rank_section(_vr_data)
         _growth_rank_section(_vr_data)
+        _buffett_rank_section(_load("buffett_list.json"))
     elif nav == "長波段":
         _swing_page()
         _history_section(["long_v2"], "long",
