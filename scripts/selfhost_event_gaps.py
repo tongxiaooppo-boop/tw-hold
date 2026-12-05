@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from selfhost_manual_events import load_manual, merge_manual  # noqa: E402
 
 SH = REPO / "data" / "selfhost"
+IGNORE = REPO / "reference" / "event_gap_ignore.csv"
 COLS = ["ticker", "market", "date", "prev_date", "prev_close", "close", "ratio", "gap_days",
         "shares_before", "shares_after", "shares_ratio", "near_event"]
 
@@ -46,7 +47,7 @@ def find_suspects(raw: pd.DataFrame, events: pd.DataFrame, shares: pd.DataFrame 
     rows = []
     for x in c.itertuples(index=False):
         e = ev_by.get(x.ticker)
-        if e is not None and (e["date"] == x.date).any():
+        if e is not None and ((e["date"] > x.prev_date) & (e["date"] <= x.date)).any():
             continue
         near = ""
         if e is not None:
@@ -83,6 +84,14 @@ def main(argv=None) -> int:
     ev["date"] = pd.to_datetime(ev["date"])
     ev = merge_manual(ev, load_manual())
     out = find_suspects(raw, ev, sh)
+    n_ign = 0
+    if IGNORE.exists():
+        ig = pd.read_csv(IGNORE, dtype=str, encoding="utf-8-sig")
+        keys = set(zip(ig["ticker"].astype(str), pd.to_datetime(ig["date"]).dt.strftime("%Y-%m-%d")))
+        mask = [(str(t), pd.Timestamp(dt).strftime("%Y-%m-%d")) in keys for t, dt in zip(out["ticker"], out["date"])]
+        n_ign = int(sum(mask))
+        out = out[[not m for m in mask]].reset_index(drop=True)
+    print(f"已忽略 {n_ign} 筆")
     out.to_csv(d / "event_gap_suspects.csv", index=False, encoding="utf-8-sig")
     print(f"漏記事件可疑 {len(out)} 筆 → {d / 'event_gap_suspects.csv'}")
     if len(out):

@@ -124,6 +124,11 @@ jobs:
         if: steps.stamp.outputs.skip == 'false' && steps.same.outputs.skip == 'false'
         run: python scripts/selfhost_adjust.py --in-dir "$M"
 
+      - name: 漏記事件偵測（只警告）
+        if: steps.stamp.outputs.skip == 'false' && steps.same.outputs.skip == 'false'
+        continue-on-error: true
+        run: python scripts/selfhost_event_gaps.py --in-dir "$M"
+
       - name: 名稱／產業別（tw-swing bundle 的 universe；拿不到只是名稱留空）
         if: steps.stamp.outputs.skip == 'false' && steps.same.outputs.skip == 'false'
         continue-on-error: true
