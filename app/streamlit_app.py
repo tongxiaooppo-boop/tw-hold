@@ -2444,10 +2444,11 @@ def _buffett_block(code: str) -> None:
     mark = {True: "✅", False: "❌"}
     body = [[r.get("組") or "—", r.get("項目") or "—", r.get("門檻") or "—", r.get("現值") or "—",
              mark.get(r.get("ok"), "—（資料缺）")] for r in rows if isinstance(r, dict)]
-    _vtable(["組", "項目", "門檻", "現值", "狀態"], body, num=set())
-    if s.get("fin"):
-        st.caption("金融業只看 ROE 與獲利穩定（毛利率、負債比、資本支出不適用）。")
-    st.caption("做不到的部分：經營者誠信、能力圈、護城河的質性判斷，要自己看。")
+    with st.expander("逐條檢核"):          # 2026-12-05 使用者：檢核項預設收摺
+        _vtable(["組", "項目", "門檻", "現值", "狀態"], body, num=set())
+        if s.get("fin"):
+            st.caption("金融業只看 ROE 與獲利穩定（毛利率、負債比、資本支出不適用）。")
+        st.caption("做不到的部分：經營者誠信、能力圈、護城河的質性判斷，要自己看。")
 
 
 def _buffett_rank_section(data: dict | None) -> None:
