@@ -13,12 +13,13 @@ import pandas as pd
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from selfhost_adjust import resolve_events  # noqa: E402
 from selfhost_manual_events import load_manual, merge_manual  # noqa: E402
 
 SH = REPO / "data" / "selfhost"
 IGNORE = REPO / "reference" / "event_gap_ignore.csv"
 COLS = ["ticker", "market", "date", "prev_date", "prev_close", "close", "ratio", "gap_days",
-        "shares_before", "shares_after", "shares_ratio", "near_event"]
+        "shares_before", "shares_after", "shares_ratio", "near_event", "window_factor", "residual"]
 
 
 def find_suspects(raw: pd.DataFrame, events: pd.DataFrame, shares: pd.DataFrame | None,
@@ -37,6 +38,8 @@ def find_suspects(raw: pd.DataFrame, events: pd.DataFrame, shares: pd.DataFrame 
     ev["ticker"] = ev["ticker"].astype(str)
     ev["date"] = pd.to_datetime(ev["date"])
     ev_by = {t: x for t, x in ev.groupby("ticker")}
+    res = resolve_events(ev) if len(ev) else ev
+    res_by = {t: x for t, x in res.groupby("ticker")} if len(res) else {}
     sh_by = {}
     if shares is not None and len(shares):
         s = shares.copy()
@@ -47,7 +50,14 @@ def find_suspects(raw: pd.DataFrame, events: pd.DataFrame, shares: pd.DataFrame 
     rows = []
     for x in c.itertuples(index=False):
         e = ev_by.get(x.ticker)
-        if e is not None and ((e["date"] > x.prev_date) & (e["date"] <= x.date)).any():
+        wf = 1.0
+        rs = res_by.get(x.ticker)
+        if rs is not None:
+            w = rs[(rs["date"] > x.prev_date) & (rs["date"] <= x.date)]
+            if len(w):
+                wf = float(w["factor"].prod())
+        residual = x.close / (x.prev_close * wf)
+        if not (residual > hi or residual < lo):
             continue
         near = ""
         if e is not None:
@@ -68,7 +78,7 @@ def find_suspects(raw: pd.DataFrame, events: pd.DataFrame, shares: pd.DataFrame 
                      "gap_days": (x.date - x.prev_date).days,
                      "shares_before": before, "shares_after": after,
                      "shares_ratio": (after / before) if before and after else None,
-                     "near_event": near})
+                     "near_event": near, "window_factor": wf, "residual": residual})
     return pd.DataFrame(rows, columns=COLS)
 
 

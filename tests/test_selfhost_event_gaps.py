@@ -80,8 +80,15 @@ def test_adjust_uses_manual():
 
 
 def test_event_inside_halt_window_not_flagged():
-    out = eg.find_suspects(_raw([1.90, 10.45]), _ev([_evrow("8101", "2024-10-05", "cap_reduction")]), None)
+    raw = _raw([4.18, 8.36])
+    out = eg.find_suspects(raw, _ev([_evrow("8101", "2024-10-05", "cap_reduction", f=2.0)]), None)
     assert len(out) == 0
+
+
+def test_unrelated_event_in_window_still_flagged():
+    raw = _raw([37.0, 26.75])
+    out = eg.find_suspects(raw, _ev([_evrow("8101", "2024-10-05", "ex_div", f=0.986)]), None)
+    assert len(out) == 1
 
 
 def test_ignore_list_applied(tmp_path, monkeypatch):
