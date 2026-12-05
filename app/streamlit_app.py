@@ -2470,16 +2470,19 @@ def _buffett_rank_section(data: dict | None) -> None:
     body = []
     for r in data.get("rows") or []:
         name = _RawHtml(_tk_link(r.get("ticker") or "") + " " + _esc(r.get("name") or ""))
-        body.append([name, _p(r.get("price")), _p(r.get("cheap")), _p(r.get("fair")),
-                     _pct(r.get("gap")), r.get("industry") or ""])
+        grp = r.get("group") or "—"
+        name_cell = (name, grp) if grp in ("循環", "高成長") else name   # 手機在代號下顯示分類
+        body.append([name_cell, _p(r.get("price")), _p(r.get("cheap")), _p(r.get("fair")),
+                     _pct(r.get("gap")), grp, r.get("why") or "", r.get("industry") or ""])
     if body:
-        _vtable(["代號", "股價", "便宜價（元）", "合理價（元）", "距合理價（%）", "產業"], body,
-                num={1, 2, 3, 4}, src={2, 5})   # 手機只留 代號｜股價｜合理價｜距合理價
+        _vtable(["代號", "股價", "便宜價（元）", "合理價（元）", "距合理價（%）", "分類", "原因", "產業"], body,
+                num={1, 2, 3, 4}, src={2, 5, 6, 7})   # 手機只留 代號｜股價｜合理價｜距合理價
     else:
         st.write("從缺")
     st.caption("認證門檻：一般產業 ROE 10 年平均 ≥15% 且每年 ≥10%、10 年無虧損、獲利有長大、毛利率 10 年平均 ≥30%、"
                "負債比 ≤50%、10 年自由現金流為正、資本支出 ≤ 淨利一半；金融業 ROE 10 年平均 ≥10% 且每年 ≥6%、"
                "無虧損、獲利有長大。合理價依各股歷史倍數，不是買賣建議。")
+    st.caption("分類同估值排行：循環、高成長的合理價用的是近期 EPS，獲利若回落，距合理價會比看起來的少很多。")
 
 
 def _value_rank_section(data: dict | None) -> None:

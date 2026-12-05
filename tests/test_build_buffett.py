@@ -40,7 +40,7 @@ def _setup(tmp_path, monkeypatch, with_dec=True):
     monkeypatch.setattr(bb, "DERIVED", de)
     monkeypatch.setattr(bb, "_make_bundle", lambda: object())
     monkeypatch.setattr(bb, "_card_prices", lambda code, asof, cls_by, bundle: dict(
-        price=90.0, px_date="2026-12-05", cheap=80.0, fair=100.0, dear=120.0))
+        price=90.0, px_date="2026-12-05", cheap=80.0, fair=100.0, dear=120.0, group="一般", why=""))
     import app.val_inputs as vi
     monkeypatch.setattr(vi, "ensure_multiples", lambda: None)
     return de

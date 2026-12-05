@@ -310,6 +310,7 @@ OUTSIDE_OK: tuple[tuple[str, str, str, str], ...] = (
     ("app/streamlit_app.py", "合理價", "合理價依各股歷史倍數", "排行榜說明；fair＝估值卡 prices.fair"),
     ("app/streamlit_app.py", "合理價", "合理價只供參考，本表不看估值", "月營收成長排行說明；合理價欄＝估值卡 prices.fair"),
     ("app/streamlit_app.py", "合理價", "依「距合理價」由低到高", "股神認證名單；fair＝估值卡 prices.fair"),
+    ("app/streamlit_app.py", "合理價", "循環、高成長的合理價用的是近期 EPS", "股神認證名單分類說明；fair＝估值卡 prices.fair"),
     ("screener/value_rank.py", "合理價", "合理價要再確認", "排行營收警示文字；fair＝估值卡 prices.fair"),
 )
 

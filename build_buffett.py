@@ -34,15 +34,18 @@ def _num(v):
 def _card_prices(code, asof, cls_by, bundle):
     """建估值卡取價格；失敗回 None。"""
     from app import val_inputs
-    from screener import val_card
+    from screener import val_card, value_rank as vr
     kw = val_inputs.card_inputs(code, asof, cls_by.get(code), DERIVED, bundle)
     if "missing" in kw:
         return None
     card = val_card.build_card(**kw)
     prices = card.get("prices") or {}
+    # 分類同估值排行（value_rank.category）：高成長／循環的合理價用近期 EPS，距合理價會看起來很便宜
+    group, why = vr.category((cls_by.get(code) or {}).get("type"), vr.eps_ratio(kw["qf"]),
+                             vr.revenue_growth(kw["qf"]))
     return dict(price=_num(card.get("price")), px_date=card.get("px_date"),
                 cheap=_num(prices.get("cheap")), fair=_num(prices.get("fair")),
-                dear=_num(prices.get("dear")))
+                dear=_num(prices.get("dear")), group=group, why=why)
 
 
 def _make_bundle():
@@ -134,7 +137,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{code} 建卡失敗：{type(exc).__name__}: {exc}", file=sys.stderr)
         if p is None:
             fails += 1
-            p = dict(price=None, px_date=None, cheap=None, fair=None, dear=None)
+            p = dict(price=None, px_date=None, cheap=None, fair=None, dear=None, group=None, why=None)
         gap = (p["price"] / p["fair"] - 1) if p["price"] is not None and p["fair"] not in (None, 0) else None
         list_rows.append(dict(ticker=code, name=s["name"], industry=s["industry"], fin=s["fin"], gap=gap, **p))
     list_rows.sort(key=lambda x: (x["gap"] is None, x["gap"] if x["gap"] is not None else 0, x["ticker"]))
