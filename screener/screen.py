@@ -111,7 +111,8 @@ def screen_deposit(qf: pd.DataFrame, divf: pd.DataFrame,
         d["market_cap"] = _market_cap(_cap_basis(d), d["close"])
         if market_cap is not None:
             d["market_cap"] = market_cap.reindex(d.index).fillna(d["market_cap"])
-        shares = _cap_basis(d) / 10.0
+        shares = (d["market_cap"] / d["close"]).replace([np.inf, -np.inf], np.nan)
+        shares = shares.fillna(_cap_basis(d) / 10.0)
         d["fcf_cover"] = d["ttm_fcf"] / (d["last_cash_dividend"] * shares)
         d["fcf_yield"] = d["ttm_fcf"] / d["market_cap"]
     else:
@@ -165,9 +166,13 @@ def screen_deposit(qf: pd.DataFrame, divf: pd.DataFrame,
 def screen_value(qf: pd.DataFrame, prices: pd.DataFrame | None = None,
                  asof: pd.Timestamp | None = None,
                  industry: pd.Series | None = None,
-                 rank_universe: set[str] | None = None) -> pd.DataFrame:
+                 rank_universe: set[str] | None = None,
+                 market_cap: pd.Series | None = None) -> pd.DataFrame:
     """價值區篩選。品質門檻 Piotroski F-Score ≥ 6 + 剔除價值陷阱，
     再按 Magic Formula 精神 rank(品質) + rank(便宜)。
+
+    market_cap: `ticker → 市值`（來自 universe，掛牌股數×收盤，已算好）——面額≠10 的股票
+    用「股本÷10」估股數會錯。沒給或缺該代號 → 退回 `股本 ÷ 10 × 收盤`。
 
     rank_universe: 只在這些代號內排百分位（線上傳市值前 500），範圍外過關股的
     `value_score` 為 NaN。這樣補資料讓母體變大時，不會牽動買得到的股票的名次。
@@ -201,6 +206,8 @@ def screen_value(qf: pd.DataFrame, prices: pd.DataFrame | None = None,
         px = prices.set_index("ticker")["close"]
         d["close"] = px.reindex(d.index)
         d["market_cap"] = d["close"] * (_cap_basis(d) / 10.0)
+        if market_cap is not None:
+            d["market_cap"] = market_cap.reindex(d.index).fillna(d["market_cap"])
         d["norm_pe"] = d["close"] / d["normalized_eps"]
         d["norm_ey"] = d["normalized_eps"] / d["close"]          # normalized 盈餘殖利率
         d["fcf_yield"] = d["ttm_fcf"] / d["market_cap"]

@@ -339,7 +339,8 @@ def screen_all() -> dict:
                          rank_universe=top500)
     val = screen_value(qf, prices=prices,
                        industry=uni_industry if not uni_industry.empty else None,
-                       rank_universe=top500)
+                       rank_universe=top500,
+                       market_cap=fin_mktcap if not fin_mktcap.empty else None)
     dep["in_top500"] = True if top500 is None else dep["ticker"].isin(top500)
     val["in_top500"] = True if top500 is None else val["ticker"].isin(top500)
 
