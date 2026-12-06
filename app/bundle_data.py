@@ -45,7 +45,7 @@ def ensure_assets() -> dict:
     """下載個股頁需要的 bundle，回傳各檔是否可用。
 
     優先以記憶體中的 Release meta 雜湊判斷版本，其次用資產 digest；
-    兩者皆無時維持大小比對。下載後雜湊不符只記錄警告。
+    兩者皆無時維持大小比對。下載後雜湊不符不覆蓋舊檔、記錄錯誤。
     """
     pat = fb._read_pat()
     if not pat:
@@ -78,10 +78,11 @@ def ensure_assets() -> dict:
             got[name] = d.exists()
             continue
         d.parent.mkdir(parents=True, exist_ok=True)
-        d.write_bytes(fb._api(asset["url"], pat, accept="application/octet-stream"))
-        if expected and fb._sha256(d) != expected:
-            logging.warning("%s 下載後 SHA256 不符", name)
-        got[name] = True
+        if fb.download_verified(asset["url"], pat, d, expected):
+            got[name] = True
+        else:
+            logging.error("%s 下載後 SHA256 不符，保留舊檔（若有）", name)
+            got[name] = d.exists()
     return got
 
 

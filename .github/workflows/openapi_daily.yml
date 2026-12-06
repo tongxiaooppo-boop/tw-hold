@@ -77,6 +77,7 @@ jobs:
         run: |
           mkdir -p data/selfhost
           if gh release view openapi-daily >/dev/null 2>&1; then
+            python scripts/release_put.py recover openapi-daily
             gh release view openapi-daily --json assets --jq '.assets[].name' > data/selfhost/_oa_assets.txt
             # 已有 fetch log（＝不是第一次跑）卻缺 parquet ＝ 上次上傳可能傳到一半（--clobber 是先刪再傳）：不可當成「從來沒有」而從空表重來
             if grep -qx openapi_fetch_log.jsonl data/selfhost/_oa_assets.txt; then
@@ -124,31 +125,31 @@ jobs:
         # 被取消時不傳（可能有寫到一半的檔）；parquet 只有「真的有新增／更正」才重傳，fetch log 每班都傳（每班都有記錄）
         if: ${{ !cancelled() && steps.collect.conclusion != 'skipped' }}
         run: |
-          gh release upload openapi-daily data/selfhost/openapi_fetch_log.jsonl --clobber
+          python scripts/release_put.py put openapi-daily data/selfhost/openapi_fetch_log.jsonl
           if [ "${{ steps.collect.outputs.changed }}" = "true" ]; then
             for f in openapi_prices.parquet openapi_margin.parquet; do
-              [ -f data/selfhost/$f ] && gh release upload openapi-daily data/selfhost/$f --clobber
+              [ -f data/selfhost/$f ] && python scripts/release_put.py put openapi-daily data/selfhost/$f
             done
           fi
           # 無成交旁表：失敗只警告（官方日線表只回最新一天，但週收集會把近 14 天的無成交列補回 notrade.parquet），不擋其他上傳
           if [ "${{ steps.collect.outputs.notrade_changed }}" = "true" ] && [ -f data/selfhost/openapi_notrade.parquet ]; then
-            gh release upload openapi-daily data/selfhost/openapi_notrade.parquet --clobber || echo "::warning::無成交旁表上傳失敗——不會自動重傳（目標日已存不再請求）；週收集會把近 14 天補回 notrade.parquet，之後最多少補幾天的列"
+            python scripts/release_put.py put openapi-daily data/selfhost/openapi_notrade.parquet || echo "::warning::無成交旁表上傳失敗——不會自動重傳（目標日已存不再請求）；週收集會把近 14 天補回 notrade.parquet，之後最多少補幾天的列"
           fi
           # 三大法人：失敗只警告（網站端點帶日期、補得回來），不擋其他上傳
           if [ "${{ steps.collect.outputs.inst_changed }}" = "true" ] && [ -f data/selfhost/openapi_inst.parquet ]; then
-            gh release upload openapi-daily data/selfhost/openapi_inst.parquet --clobber || echo "::warning::三大法人上傳失敗（檔可能已被刪；下一班會偵測並停用法人收集，需人工回補）"
+            python scripts/release_put.py put openapi-daily data/selfhost/openapi_inst.parquet || echo "::warning::三大法人上傳失敗（檔可能已被刪；下一班會偵測並停用法人收集，需人工回補）"
           fi
           # B6 官方事件結果表窗口：失敗只警告（週收集仍會補事件；只是切換後每日還原會晚一點拿到當天事件）
           # ev_ok：事件表有變動卻上傳失敗時，**這班不傳 meta**（Opus 審 H3）——否則 Release 上會是「舊事件表＋新的 through」，
           # daily_merge 會誤判事件已涵蓋到今天。下一班會再抓、再傳（同鍵冪等）。
           ev_ok=1
           if [ "${{ steps.collect.outputs.events_changed }}" = "true" ] && [ -f data/selfhost/openapi_events.parquet ]; then
-            gh release upload openapi-daily data/selfhost/openapi_events.parquet --clobber || { ev_ok=0; echo "::warning::事件表上傳失敗，這班不傳 meta，下一班會再傳"; }
+            python scripts/release_put.py put openapi-daily data/selfhost/openapi_events.parquet || { ev_ok=0; echo "::warning::事件表上傳失敗，這班不傳 meta，下一班會再傳"; }
           fi
           if [ "${{ steps.collect.outputs.events_meta_changed }}" = "true" ] && [ "$ev_ok" = 1 ] && [ -f data/selfhost/openapi_events_meta.json ]; then
-            gh release upload openapi-daily data/selfhost/openapi_events_meta.json --clobber || echo "::warning::事件 meta 上傳失敗，下一班會再傳"
+            python scripts/release_put.py put openapi-daily data/selfhost/openapi_events_meta.json || echo "::warning::事件 meta 上傳失敗，下一班會再傳"
           fi
           # 預告快照放最後、失敗只警告：不能因為它擋掉當班日線／融資的上傳（OpenAPI 只回最新一天，漏傳就補不回來）
           if [ "${{ steps.collect.outputs.forecast_changed }}" = "true" ] && [ -f data/selfhost/openapi_forecast.jsonl ]; then
-            gh release upload openapi-daily data/selfhost/openapi_forecast.jsonl --clobber || echo "::warning::預告快照上傳失敗，下一班會再傳"
+            python scripts/release_put.py put openapi-daily data/selfhost/openapi_forecast.jsonl || echo "::warning::預告快照上傳失敗，下一班會再傳"
           fi

@@ -62,6 +62,7 @@ jobs:
           } | sort > "$M/source_stamp.txt"
           cat "$M/source_stamp.txt"
           if gh release view datapack-selfhost >/dev/null 2>&1; then
+            python scripts/release_put.py recover datapack-selfhost
             gh release download datapack-selfhost -p merge_manifest.json -D "$P" --clobber || true
             gh release download datapack-selfhost -p source_stamp.txt -D "$P" --clobber || true
           else
@@ -162,19 +163,19 @@ jobs:
       - name: 發佈（zip → 還原紀錄 → manifest 最後）
         if: steps.stamp.outputs.skip == 'false' && steps.same.outputs.skip == 'false'
         run: |
-          gh release upload datapack-selfhost "$M/data_pack_selfhost.zip" --clobber
+          python scripts/release_put.py put datapack-selfhost "$M/data_pack_selfhost.zip"
           # 下一次 carry 用的名稱／產業別（小檔，不必為了它下載整包 zip）
           python -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extract('data/stock_list.csv', sys.argv[2])" "$M/data_pack_selfhost.zip" "$M/_x"
           cp "$M/_x/data/stock_list.csv" "$M/stock_list_named.csv"
-          gh release upload datapack-selfhost "$M/stock_list_named.csv" --clobber
-          gh release upload datapack-selfhost "$M/adjust_log.csv" --clobber
+          python scripts/release_put.py put datapack-selfhost "$M/stock_list_named.csv"
+          python scripts/release_put.py put datapack-selfhost "$M/adjust_log.csv"
           # 合併後原始價（週收集＋每日 OpenAPI）：下游（長波段 v2）讀發佈層，不直接讀週收集半成品。
           # selfhost_adjust 只寫 adj_prices.parquet，不會改寫 $M/raw_prices.parquet。先 cp 成目標檔名再上傳，不靠 '#' 顯示名。
           cp "$M/raw_prices.parquet" "$M/raw_prices_merged.parquet"
-          gh release upload datapack-selfhost "$M/raw_prices_merged.parquet" --clobber
-          gh release upload datapack-selfhost "$M/merge_manifest.json" --clobber
+          python scripts/release_put.py put datapack-selfhost "$M/raw_prices_merged.parquet"
+          python scripts/release_put.py put datapack-selfhost "$M/merge_manifest.json"
           FB=$(python -c "import json,sys; print(len(json.load(open(sys.argv[1],encoding='utf-8')).get('rowcount_fallback') or {}))" "$M/merge_manifest.json")
-          if [ "$FB" = "0" ]; then gh release upload datapack-selfhost "$M/source_stamp.txt" --clobber
+          if [ "$FB" = "0" ]; then python scripts/release_put.py put datapack-selfhost "$M/source_stamp.txt"
           else echo "有 $FB 項退回，不更新來源戳記（下一班重試）"; fi
 
       # B10 事件接力：資料包發佈後通知 tw-swing 跑每日掃描（不吃 GitHub 排程延遲：資料一好就叫 swing）。

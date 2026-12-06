@@ -22,7 +22,9 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 from datetime import date, datetime, timezone
@@ -113,9 +115,51 @@ def _rel_for_basename(name: str) -> str | None:
     return None
 
 
+def download_verified(url: str, pat: str, dest: Path, sha256: str | None) -> bool:
+    """下載到 dest 同資料夾的唯一暫存檔（`tempfile.mkstemp(prefix=dest.name + ".", suffix=".part", dir=dest.parent)`），sha256 給了就驗；
+    通過才 os.replace 到 dest 回 True；不通過刪暫存檔、dest 不動、回 False。"""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=dest.name + ".", suffix=".part", dir=dest.parent)
+    tmp = Path(tmp_name)
+    try:
+        try:
+            data = _api(url, pat, accept="application/octet-stream")
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+        if sha256 and hashlib.sha256(data).hexdigest() != sha256:
+            tmp.unlink(missing_ok=True)
+            return False
+        os.replace(tmp, dest)
+        return True
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _check_columns(root: Path, rels: list[str], meta: dict, warnings: list[str]) -> None:
+    """G1 欄位檢查（要 pandas；檔案不在就跳過）。"""
+    try:
+        import pandas as pd  # noqa: PLC0415
+    except ImportError:
+        warnings.append("沒有 pandas，跳過欄位檢查（只驗了 sha256）")
+        return
+    for rel in rels:
+        dest = root / rel
+        if not dest.exists():
+            continue
+        cols = sorted(pd.read_parquet(dest, columns=None).columns.tolist()) \
+            if dest.suffix == ".parquet" else None
+        want = meta["files"][rel].get("columns")
+        if cols is not None and want and cols != sorted(want):
+            raise BundleError(
+                f"G1: {rel} 欄位對不上\n  bundle: {cols}\n  meta  : {sorted(want)}")
+
+
 def fetch(check_only: bool = False) -> dict:
     """回傳結果 dict：`{trading_date, date_stale, u1b_available, files:[...], warnings:[...]}`。
-    G1 失敗會 raise BundleError。"""
+    G1 失敗會 raise BundleError。非 check_only：先下載到 staging、驗證全過才逐檔換上（驗證失敗正式目錄不動）。"""
     pat = _read_pat()
     if not pat:
         raise BundleError(
@@ -131,7 +175,6 @@ def fetch(check_only: bool = False) -> dict:
         raise BundleError("Release 缺 `_meta.json`——這是唯一的正式介面，不能沒有")
 
     UPSTREAM.mkdir(parents=True, exist_ok=True)
-    (UPSTREAM / "fundamentals").mkdir(exist_ok=True)
 
     meta_raw = _api(by_name["_meta.json"]["url"], pat, accept="application/octet-stream")
     meta = json.loads(meta_raw)
@@ -139,52 +182,60 @@ def fetch(check_only: bool = False) -> dict:
         raise BundleError(
             f"G1: schema_version {meta.get('schema_version')} ≠ 預期 {SCHEMA_VERSION}"
             "——上游改了 schema，tw-hold 要跟上（改 SCHEMA_VERSION + 對應讀取碼）")
+
     if not check_only:
-        (UPSTREAM / "_meta.json").write_bytes(meta_raw)
+        for rel in meta.get("files", {}):
+            if rel not in PIPELINE or ".." in Path(rel).parts or Path(rel).is_absolute() \
+                    or rel.startswith(("/", "\\")):
+                raise BundleError(f"G1: meta 含不合法路徑 {rel!r}（不在 PIPELINE 內）")
 
-    warnings: list[str] = []
-    got: list[str] = []
-    for rel, spec in meta.get("files", {}).items():
-        base = Path(rel).name
-        if base == "_meta.json":
-            continue
-        asset = by_name.get(base)
-        if asset is None:
-            msg = f"Release 缺 {base}（_meta.json 說有）"
-            if PIPELINE.get(rel) == "u1b":
-                warnings.append(msg)
-                continue
-            raise BundleError(f"G1: {msg}")
-
-        dest = UPSTREAM / rel
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        if not check_only:
-            data = _api(asset["url"], pat, accept="application/octet-stream")
-            dest.write_bytes(data)
-            digest = hashlib.sha256(data).hexdigest()
-        else:
-            digest = _sha256(dest) if dest.exists() else None
-
-        if spec.get("sha256") and digest and digest != spec["sha256"]:
-            raise BundleError(
-                f"G1: {base} sha256 對不上（下載 {digest[:12]}… ≠ meta {spec['sha256'][:12]}…）")
-        got.append(rel)
-
-    # G1 欄位檢查（要 pandas；check_only 且檔案不在就跳過）
+    staging: Path | None = None
     try:
-        import pandas as pd  # noqa: PLC0415
-        for rel in got:
-            dest = UPSTREAM / rel
-            if not dest.exists():
+        if check_only:
+            root = UPSTREAM
+            (UPSTREAM / "fundamentals").mkdir(exist_ok=True)
+        else:
+            staging = Path(tempfile.mkdtemp(prefix="_upstream_staging_", dir=UPSTREAM.parent))
+            root = staging
+            (staging / "_meta.json").write_bytes(meta_raw)
+
+        warnings: list[str] = []
+        got: list[str] = []
+        for rel, spec in meta.get("files", {}).items():
+            base = Path(rel).name
+            if base == "_meta.json":
                 continue
-            cols = sorted(pd.read_parquet(dest, columns=None).columns.tolist()) \
-                if dest.suffix == ".parquet" else None
-            want = meta["files"][rel].get("columns")
-            if cols is not None and want and cols != sorted(want):
+            asset = by_name.get(base)
+            if asset is None:
+                msg = f"Release 缺 {base}（_meta.json 說有）"
+                if PIPELINE.get(rel) == "u1b":
+                    warnings.append(msg)
+                    continue
+                raise BundleError(f"G1: {msg}")
+
+            dest = root / rel
+            if not check_only:
+                download_verified(asset["url"], pat, dest, None)
+                digest = _sha256(dest)
+            else:
+                digest = _sha256(dest) if dest.exists() else None
+
+            if spec.get("sha256") and digest and digest != spec["sha256"]:
                 raise BundleError(
-                    f"G1: {rel} 欄位對不上\n  bundle: {cols}\n  meta  : {sorted(want)}")
-    except ImportError:
-        warnings.append("沒有 pandas，跳過欄位檢查（只驗了 sha256）")
+                    f"G1: {base} sha256 對不上（下載 {digest[:12]}… ≠ meta {spec['sha256'][:12]}…）")
+            got.append(rel)
+
+        _check_columns(root, got, meta, warnings)
+
+        if not check_only:
+            # 換上段：全部驗過才動正式目錄；_meta.json 最後換
+            for rel in got:
+                (UPSTREAM / rel).parent.mkdir(parents=True, exist_ok=True)
+                os.replace(staging / rel, UPSTREAM / rel)
+            os.replace(staging / "_meta.json", UPSTREAM / "_meta.json")
+    finally:
+        if staging is not None:
+            shutil.rmtree(staging, ignore_errors=True)
 
     # G3 交易日新鮮度（不失敗）
     td = meta.get("trading_date")
