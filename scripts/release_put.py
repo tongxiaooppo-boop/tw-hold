@@ -89,7 +89,7 @@ def plan_recover(assets: list[dict], now: datetime) -> list[tuple[str, str, str]
 
 
 def _gh(run, args: list[str]):
-    return run(["gh", *args], capture_output=True, text=True)
+    return run(["gh", *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
 def _list_assets(run, repo: str, tag: str) -> list[dict] | None:
@@ -98,7 +98,7 @@ def _list_assets(run, repo: str, tag: str) -> list[dict] | None:
         return None
     try:
         return json.loads(r.stdout).get("assets", [])
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError, TypeError):
         return None
 
 
