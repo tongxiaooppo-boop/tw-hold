@@ -91,6 +91,14 @@ def _roc(s: str) -> pd.Timestamp:
     return pd.Timestamp(int(y) + 1911, int(m), int(d))
 
 
+def _roc_or_none(s) -> pd.Timestamp | None:
+    """同 _roc，但解析失敗回 None（單列日期壞掉不中斷整批）。"""
+    try:
+        return _roc(s)
+    except (ValueError, TypeError, IndexError):
+        return None
+
+
 def _f(x) -> float | None:
     try:
         v = float(str(x).replace(",", "").strip())
@@ -254,18 +262,33 @@ def _parse_action_table(t: dict, source: str, typ: str, market: str, price_cols:
             problems.append(f"{source} 找不到參考價欄")
         return []
     i_reason = f.index("減資原因") if "減資原因" in f else None
+    i_halt = next((f.index(n) for n in ("停止買賣日期", "停止買賣起日", "停止買賣開始日期", "最後交易日") if n in f), None)
     out = []
+    bad: list[str] = []
     for r in t.get("data", []):
         code = str(r[i_code]).strip()
         pre = _f(r[i_pre])
         ref = next((v for v in (_f(r[i]) for i in i_prices) if v), None)
         if not (code.isdigit() and len(code) == 4) or pre is None or ref is None:
             continue
-        out.append({"ticker": code, "market": market, "date": _roc(r[i_date]), "type": typ, "prev_close": pre,
+        d = _roc_or_none(r[i_date])
+        if d is None:
+            bad.append(str(r[i_date]))
+            continue
+        det = {"reason": r[i_reason] if i_reason is not None else None,
+               "price_col": next(f[i] for i in i_prices if _f(r[i])),
+               "row": [str(x)[:60] for x in r[:10]], **_official_extra(f, r)}
+        if i_halt is not None:
+            h = _roc_or_none(r[i_halt])
+            if h is not None:
+                det["halt_date"] = h.strftime("%Y-%m-%d")
+        out.append({"ticker": code, "market": market, "date": d, "type": typ, "prev_close": pre,
                     "ref_price": ref, "factor": ref / pre, "source": source,
-                    "detail": json.dumps({"reason": r[i_reason] if i_reason is not None else None,
-                                          "price_col": next(f[i] for i in i_prices if _f(r[i])),
-                                          "row": [str(x)[:60] for x in r[:10]], **_official_extra(f, r)}, ensure_ascii=False)})
+                    "detail": json.dumps(det, ensure_ascii=False)})
+    if bad:
+        print(f"::warning::{source} 日期無法解析 {len(bad)} 列，例：{bad[:3]}", file=sys.stderr)
+        if problems is not None:
+            problems.append(f"{source} 日期無法解析 {len(bad)} 列")
     return out
 
 
