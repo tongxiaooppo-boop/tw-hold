@@ -28,6 +28,7 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 import pandas as pd
 import requests
 
+from reference import completeness as cp
 from reference import revenue_mops as rm
 
 HEADERS = {"User-Agent": "Mozilla/5.0", "Referer": "https://mopsov.twse.com.tw/"}
@@ -78,6 +79,7 @@ def main() -> int:
 
     existing = rm.load_period(period)
     frames, log, failed = [], [], []
+    findings: list = []
     for i, market in enumerate(rm.MARKETS):
         if i:
             time.sleep(5)
@@ -86,6 +88,7 @@ def main() -> int:
         if err:
             failed.append(market)
             print(f"[FAIL] {market} {err}")
+            findings += cp.failed(f"月營收 {market}", err, level="red")
             log.append({"run_at": now, "period": str(period), "market": market,
                         "rows": None, "error": err})
             continue
@@ -96,12 +99,15 @@ def main() -> int:
             err = f"回應 0 列（之前已有 {had} 家，疑似被擋）"
             failed.append(market)
             print(f"[FAIL] {market} {err}")
+            findings += cp.failed(f"月營收 {market}", err, level="red")
             log.append({"run_at": now, "period": str(period), "market": market,
                         "rows": 0, "error": err})
             continue
         print(f"[OK]   {market:<5} {period} {len(df):>5} 家  ({len(raw):,} bytes)")
         log.append({"run_at": now, "period": str(period), "market": market,
                     "rows": len(df), "error": ""})
+        if not df.empty:
+            findings += rm.snapshot_findings(market, df, existing)
         frames.append(df)
 
     snapshot = (pd.concat(frames, ignore_index=True) if frames
@@ -117,6 +123,7 @@ def main() -> int:
               [["ticker", "name", "revenue", "yoy%"]].head(15)
               .to_string(index=False, float_format=lambda x: f"{x:,.1f}"))
 
+    cp.report(findings, ledger=None if args.dry_run else rm.MOPS_DIR / "_quality.csv")
     if args.dry_run:
         print("\n[DRY-RUN] 不寫檔")
         return 0 if not failed else 1

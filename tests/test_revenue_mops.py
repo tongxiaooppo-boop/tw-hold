@@ -91,3 +91,38 @@ def test_merge_seen_with_empty_snapshot_is_noop():
     a = rm.merge_seen(None, _snap(A=10.0), t)
     empty = pd.DataFrame(columns=rm.COLUMNS[:-3])
     pd.testing.assert_frame_equal(rm.merge_seen(a, empty, t + pd.Timedelta("1h")), a)
+
+
+# ── 完整度檢查（階段 B）──────────────────────────────────────────────────────
+
+def _names(n_dom, n_ky, market="TWSE"):
+    rows = [{"ticker": f"D{i}", "name": f"國內{i}", "market": market} for i in range(n_dom)]
+    rows += [{"ticker": f"K{i}", "name": f"外國{i}-KY", "market": market} for i in range(n_ky)]
+    return pd.DataFrame(rows, columns=["ticker", "name", "market"])
+
+
+def test_ky_group():
+    assert rm.ky_group("TWSE", "鮮活果汁-KY") == "TWSE／KY"
+    assert rm.ky_group("TWSE", "某某*-KY") == "TWSE／KY"
+    assert rm.ky_group("TPEX", "台積電") == "TPEX／國內"
+
+
+def test_snapshot_findings_half_page():
+    fs = rm.snapshot_findings("TWSE", _names(380, 20), _names(950, 50))
+    drops = [f for f in fs if f.check == "count_drop"]
+    assert drops and drops[0].detail == "本次 400 筆，上一期 1,000 筆，少 60%（門檻 10%）"
+
+
+def test_snapshot_findings_ky_missing():
+    fs = rm.snapshot_findings("TWSE", _names(905, 0), _names(900, 60))
+    assert len(fs) == 1 and fs[0].check == "group_drop"
+    assert fs[0].detail == "TWSE／KY 本次 0 家，上一期 60 家（門檻 90%）"
+
+
+def test_snapshot_findings_growing_clean():
+    assert rm.snapshot_findings("TWSE", _names(468, 52), _names(450, 50)) == []
+
+
+def test_snapshot_findings_no_existing():
+    assert rm.snapshot_findings("TWSE", _names(10, 1), None) == []
+    assert rm.snapshot_findings("TWSE", _names(10, 1), _names(10, 1, market="TPEX")) == []

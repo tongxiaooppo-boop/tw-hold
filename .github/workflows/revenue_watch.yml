@@ -54,6 +54,8 @@ jobs:
     if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      COMPLETENESS_FLAG: ${{ github.workspace }}/.completeness_red
     steps:
       # ref: main＝開跑當下的最新版，不是觸發當下的 SHA：排隊等 concurrency 的那一輪若用舊 SHA，
       # 會拿舊的 revenue_mops 合併、把較早的 first_seen_at 蓋掉（衝突時本輪版本贏）
@@ -110,3 +112,7 @@ jobs:
       - name: 收集或重算失敗就讓 job 變紅
         if: always() && (steps.collect.outcome == 'failure' || steps.build.outcome == 'failure')
         run: exit 1
+
+      - name: 完整度檢查結果
+        if: always()
+        run: python -m reference.completeness --finish

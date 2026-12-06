@@ -38,6 +38,8 @@ import pandas as pd
 
 from pathlib import Path
 
+from reference import completeness as cp
+
 MOPS_DIR = Path(__file__).resolve().parents[1] / "data" / "revenue_mops"
 RUNS_LOG = MOPS_DIR / "runs.csv"
 
@@ -154,6 +156,45 @@ def merge_seen(existing: pd.DataFrame | None, snapshot: pd.DataFrame,
     fresh = new.loc[new.index.difference(old.index)]
     merged = pd.concat([old, fresh]).reset_index()
     return merged.reindex(columns=COLUMNS).sort_values("ticker").reset_index(drop=True)
+
+
+#: KY（外國公司第一上市櫃）名稱標記。2026-12-06 用 data/revenue_mops/2026-10、2026-11 parquet 的 name 欄確認：
+#: 全部寫成「xxx-KY」或「xxx*-KY」（半形連字號＋大寫 KY，無全形寫法），兩者都含 "-KY"；
+#: 名稱含 KY 但不含 "-KY" 的列數＝0。
+KY_MARK = "-KY"
+
+
+def ky_group(market: str, name: str) -> str:
+    """名稱含 KY 標記 → f"{market}／KY"，否則 f"{market}／國內"。
+    KY 寫法確認結果見 KY_MARK 註解。"""
+    return f"{market}／{'KY' if KY_MARK in str(name) else '國內'}"
+
+
+def _group_counts(df: pd.DataFrame, market: str) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for n in df["name"]:
+        g = ky_group(market, n)
+        out[g] = out.get(g, 0) + 1
+    return out
+
+
+def snapshot_findings(market: str, df: pd.DataFrame, existing: pd.DataFrame | None) -> list[cp.Finding]:
+    """同一期、同一市場：這次解析出的 df vs 之前已收過的 existing[existing.market == market]。
+
+    彙總頁推定隨公告逐家累積，同一期家數不應比之前已收過的少。
+    - 總數：count_vs_prev(max_drop=0.1, min_prev=5, red)
+    - 分格（國內／KY）：groups_vs_prev(ratio=0.9, min_prev=5, red)
+    existing 為 None 或該市場 0 列 → []。"""
+    if existing is None:
+        return []
+    prev = existing[existing["market"] == market]
+    if len(prev) == 0:
+        return []
+    return [
+        *cp.count_vs_prev(f"月營收 {market}", len(df), len(prev), max_drop=0.1, min_prev=5, level="red"),
+        *cp.groups_vs_prev("月營收", _group_counts(df, market), _group_counts(prev, market),
+                           ratio=0.9, min_prev=5, level="red"),
+    ]
 
 
 def period_path(period: pd.Period):
