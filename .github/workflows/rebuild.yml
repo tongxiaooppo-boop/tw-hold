@@ -299,6 +299,12 @@ jobs:
           DATA_REPO: ${{ vars.DATA_REPO }}
         run: python scripts/refdata_sync.py push data/reference/index_0050.parquet data/reference/index_006201.parquet data/pcf
 
+      # K30：官方休市日曆累積檔（新鮮度徽章／heartbeat 用）；官方只回當年度，所以累積存檔、只增不減。抓不到不擋 commit。
+      - name: 官方休市日曆
+        continue-on-error: true
+        timeout-minutes: 3
+        run: python -m reference.trading_calendar
+
       - name: commit data/derived/ + resolved.json
         run: |
           git config user.name  "tw-hold-bot"

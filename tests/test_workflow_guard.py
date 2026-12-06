@@ -136,3 +136,12 @@ def test_舊日重驗接線():
     assert "steps.guard.outputs.run == 'true'" in st["if"]
     assert ri < _idx(steps, lambda s2: "閘門" in s2.get("name", ""))
 
+
+
+def test_rebuild有休市日曆步驟():
+    steps = _load("rebuild.yml")["jobs"]
+    steps = next(j for j in steps.values() if any("git add data/derived/" in s.get("run", "") for s in j["steps"]))["steps"]
+    ci = _idx(steps, lambda st: "reference.trading_calendar" in st.get("run", ""))
+    gi = _idx(steps, lambda st: "git add data/derived/" in st.get("run", ""))
+    assert steps[ci]["continue-on-error"] is True
+    assert ci < gi

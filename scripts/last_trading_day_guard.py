@@ -20,37 +20,18 @@ import json
 import os
 import sys
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
-URL = "https://openapi.twse.com.tw/v1/holidaySchedule/holidaySchedule"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from reference.trading_calendar import (  # noqa: E402,F401
+    URL, OPEN_MARKERS, _roc, closed_dates, is_trading_day, fetch_closed)
+
 # 指定一定要跑的日子（不論是不是當週最後交易日）；平時留空。
 FORCE_RUN_DATES: set[date] = set()
 # 排程（10/7 前 cron 為 23:59、之後 23:58）常被 GitHub 延遲、甚至跨過午夜（2026-10-06 實測延遲約 5 小時，凌晨 04:47 才觸發，被誤判成「10-07 不是最後交易日」而漏收）。
 # 所以台北時間這個鐘點以前觸發的排程（實測本 repo 各排程常延遲 2～9 小時，最長 8.8 小時；下一班深夜 23:58 還遠，中午前的都屬於前一晚那班），視為「前一天深夜那班」，用前一天的日期判斷。
 LATE_CUTOFF_HOUR = 12
-OPEN_MARKERS = ("開始交易日", "最後交易日")      # 名稱含這些的是「有交易」的日子（春節前最後交易日等），不是休市
-
-
-def _roc(s: str) -> date:
-    s = str(s).strip()
-    return date(int(s[:-4]) + 1911, int(s[-4:-2]), int(s[-2:]))
-
-
-def closed_dates(rows: list[dict]) -> set[date]:
-    """官方 holidaySchedule 的列 → 休市日集合（排除「開始交易日」「最後交易日」）。"""
-    out: set[date] = set()
-    for r in rows:
-        try:
-            if any(m in str(r.get("Name", "")) for m in OPEN_MARKERS):
-                continue
-            out.add(_roc(r["Date"]))
-        except (KeyError, ValueError):
-            continue
-    return out
-
-
-def is_trading_day(d: date, closed: set[date]) -> bool:
-    return d.weekday() < 5 and d not in closed
 
 
 def is_last_trading_day_of_week(today: date, closed: set[date]) -> bool:
@@ -63,20 +44,6 @@ def is_last_trading_day_of_week(today: date, closed: set[date]) -> bool:
             return False
         d += timedelta(days=1)
     return True
-
-
-def fetch_closed() -> set[date] | None:
-    try:
-        import requests  # noqa: PLC0415
-        r = requests.get(URL, headers={"User-Agent": "Mozilla/5.0"}, timeout=60)
-        r.raise_for_status()
-        rows = r.json()
-        if not isinstance(rows, list) or not rows:
-            return None
-        return closed_dates(rows)
-    except Exception as e:      # noqa: BLE001
-        print(f"::warning::抓不到證交所休市日表（{str(e)[:100]}）——fail-open，照常執行", file=sys.stderr)
-        return None
 
 
 def effective_date(now: datetime, event: str = "schedule") -> date:
