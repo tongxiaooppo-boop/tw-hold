@@ -41,6 +41,7 @@ jobs:
   # fail-open：gate 自己出錯一律照跑。
   gate:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read
@@ -71,6 +72,7 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       COMPLETENESS_FLAG: ${{ github.workspace }}/.completeness_red
     steps:
@@ -179,6 +181,7 @@ jobs:
     # always()：沒有狀態函式時 GitHub 會隱含 success()，前置 job 失敗時整個 if 直接不成立、通知永遠不發
     if: always() && (needs.gate.result == 'failure' || needs.fetch.result == 'failure')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: 送出失敗通知
         env:

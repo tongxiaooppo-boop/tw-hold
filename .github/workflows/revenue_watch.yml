@@ -70,6 +70,7 @@ jobs:
       - name: 抓 MOPS 月營收彙總頁
         id: collect
         continue-on-error: true
+        timeout-minutes: 5
         run: python scripts/revenue_mops_collect.py
       - name: 拉上游 bundle
         env:
@@ -116,3 +117,14 @@ jobs:
       - name: 完整度檢查結果
         if: always()
         run: python -m reference.completeness --finish
+
+      - name: 失敗保底：另存本輪成果（保留 7 天，可手動併回）
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: revenue_watch-unsaved-${{ github.run_id }}
+          path: |
+            data/revenue_mops
+            data/derived/value_rank.json
+          retention-days: 7
+          if-no-files-found: ignore

@@ -97,6 +97,7 @@ jobs:
       - name: 官方未還原日線（上市＋上櫃）
         if: steps.guard.outputs.run == 'true'
         continue-on-error: true
+        timeout-minutes: 5
         run: python scripts/selfhost_raw_prices.py
 
       # D04 逐日發行股數（scripts/selfhost_shares.py）2026-11-08 退出排程：沒有下游讀（D04b 改走 tw-swing listed_shares），
@@ -105,6 +106,7 @@ jobs:
       - name: 三大法人＋融資券
         if: steps.guard.outputs.run == 'true'
         continue-on-error: true
+        timeout-minutes: 5
         run: python scripts/selfhost_chips.py
 
       # 停止買賣中名單沒有歷史（date= 參數被官方忽略）→ 漏抓一天永久少一天，所以每班都抓（冪等）。
@@ -112,12 +114,14 @@ jobs:
       - name: 上市停止買賣中快照
         if: steps.guard.outputs.run == 'true'
         continue-on-error: true
+        timeout-minutes: 5
         run: python scripts/selfhost_stophalt.py
 
       # build 以 Release 下載回來的舊 corp_actions 為底聯集新事件（沒有歷史來源檔也不會退化）。
       - name: 公司行為事件（官方除權息近兩個月＋FinMind 分割／面額）
         if: steps.guard.outputs.run == 'true'
         continue-on-error: true
+        timeout-minutes: 5
         run: |
           START=$(date -u -d "$(date -u +%Y-%m-01) -2 month" +%Y-%m-%d)
           python scripts/selfhost_events.py --official "$START" --finmind-split --build
@@ -127,6 +131,7 @@ jobs:
       - name: 官方減資／面額變更
         if: steps.guard.outputs.run == 'true'
         continue-on-error: true
+        timeout-minutes: 5
         run: |
           START=$(date -u -d "-2 year" +%Y-01-01)
           python scripts/selfhost_events.py --official-act "$START" --build
@@ -146,6 +151,7 @@ jobs:
       - name: 除權除息預告表快照
         if: steps.guard.outputs.run == 'true'
         continue-on-error: true
+        timeout-minutes: 5
         run: python scripts/selfhost_forecast_snapshot.py
 
       - name: 閘門（不比舊版差才放行）
@@ -189,3 +195,24 @@ jobs:
             git pull --rebase origin main || { git checkout --theirs -- $FILES 2>/dev/null || true; git add -A $FILES; GIT_EDITOR=true git rebase --continue || git rebase --abort || true; }
           done
           [ "$pushed" = 1 ] || { echo "::error::push 連續失敗"; exit 1; }
+
+      - name: 失敗保底：另存本輪成果（保留 7 天，可手動併回）
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selfhost_collect-unsaved-${{ github.run_id }}
+          path: |
+            data/selfhost/raw_prices.parquet
+            data/selfhost/inst.parquet
+            data/selfhost/margin.parquet
+            data/selfhost/notrade.parquet
+            data/selfhost/refmark.parquet
+            data/selfhost/stophalt.parquet
+            data/selfhost/corp_actions.parquet
+            data/selfhost/ev_fm_reduction.parquet
+            data/selfhost/ev_fm_reduction_done.json
+            data/selfhost/ev_official_meta.jsonl
+            data/selfhost/forecast_twt48u.jsonl
+            data/derived/selfhost_status.json
+          retention-days: 7
+          if-no-files-found: ignore
