@@ -115,7 +115,7 @@ jobs:
             echo "skip=true" >> "$GITHUB_OUTPUT"
             # 有退回（列數不足／融資複本）時不更新戳記：來源沒變也要讓下一班再試（重抓確認可能這次網路失敗）
             FB=$(python -c "import json,sys; print(len(json.load(open(sys.argv[1],encoding='utf-8')).get('rowcount_fallback') or {}))" "$M/merge_manifest.json")
-            if [ "$FB" = "0" ]; then echo "內容沒變，不重做；只更新來源戳記"; gh release upload datapack-selfhost "$M/source_stamp.txt" --clobber
+            if [ "$FB" = "0" ]; then echo "內容沒變，不重做；只更新來源戳記"; python scripts/release_put.py put datapack-selfhost "$M/source_stamp.txt"
             else echo "內容沒變，不重做；有 $FB 項退回，不更新來源戳記（下一班重試）"; fi
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
@@ -202,7 +202,8 @@ jobs:
           gh release download datapack-selfhost -p shadow_history.jsonl -D "$P" --clobber || touch "$P/shadow_history.jsonl"
           python -c "import json,sys; r=json.load(open(sys.argv[1],encoding='utf-8')); m=json.load(open(sys.argv[2],encoding='utf-8')); r['complete_day']=m['complete_day']; r['run']=sys.argv[3]; print(json.dumps(r,ensure_ascii=False))" \
             "$M/shadow_compare.json" "$M/merge_manifest.json" "${{ github.run_id }}" >> "$P/shadow_history.jsonl"
-          gh release upload datapack-selfhost "$M/shadow_compare.json" "$P/shadow_history.jsonl" --clobber
+          python scripts/release_put.py put datapack-selfhost "$M/shadow_compare.json"
+          python scripts/release_put.py put datapack-selfhost "$P/shadow_history.jsonl"
 
       - name: 停滯紅燈（資料沒進來）
         if: always() && steps.stamp.outputs.stale == 'true'

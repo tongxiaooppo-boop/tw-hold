@@ -1,4 +1,5 @@
 """Release 資產「先傳新暫名、核對大小、再刪舊、改名」——取代 `gh release upload --clobber`（先刪再傳）。
+tw-hold／tw-swing 兩份相同，改一邊要同步。
 
 用法：
     python scripts/release_put.py put <tag> <檔案路徑> [--name 資產名]

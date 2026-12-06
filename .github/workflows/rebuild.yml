@@ -223,12 +223,13 @@ jobs:
           gh release view derived-latest >/dev/null 2>&1 \
             || gh release create derived-latest --title "derived factors (latest)" \
                  --notes "build_lists.py 產出的逐檔因子表；rebuild.yml 每次覆蓋。app 三軌體檢頁執行期讀。"
+          python scripts/release_put.py recover derived-latest
           ASSETS="data/derived/factors_value.parquet data/derived/factors_deposit.parquet"
           EXISTING=""
           for f in $ASSETS; do
             if [ -f "$f" ]; then EXISTING="$EXISTING $f"; else echo "::warning::derived 缺檔，略過上傳：$f"; fi
           done
-          if [ -n "$EXISTING" ]; then gh release upload derived-latest --clobber $EXISTING; fi
+          for f in $EXISTING; do python scripts/release_put.py put derived-latest "$f"; done
 
       # 重大訊息（全市場近 365 天主旨）：下載既有 → 併入今天官方 OpenAPI → 傳回。--require-existing 防止下載失敗時蓋掉歷史。
       - name: 重大訊息 → derived-latest release
@@ -237,9 +238,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p data/derived
+          if gh release view derived-latest >/dev/null 2>&1; then python scripts/release_put.py recover derived-latest; fi
           gh release download derived-latest -p material_news.parquet -D data/derived --clobber || echo "::warning::derived-latest 沒有 material_news.parquet"
           python scripts/collect_material_news.py --require-existing
-          gh release upload derived-latest --clobber data/derived/material_news.parquet
+          python scripts/release_put.py put derived-latest data/derived/material_news.parquet
 
       - name: 自動解不了的分割才告警
         if: always()
@@ -445,8 +447,9 @@ jobs:
           gh release view derived-latest >/dev/null 2>&1 \
             || gh release create derived-latest --title "derived factors (latest)" \
                  --notes "build_lists.py／build_multiples.py 產出的逐檔表；rebuild.yml 每次覆蓋。app 執行期讀。"
-          gh release upload derived-latest --clobber \
-            data/derived/multiples_hist.parquet data/derived/eps_revision.parquet
+          python scripts/release_put.py recover derived-latest
+          python scripts/release_put.py put derived-latest data/derived/multiples_hist.parquet
+          python scripts/release_put.py put derived-latest data/derived/eps_revision.parquet
 
       - name: commit industry_pe.json + multiples_check.json
         if: steps.due.outputs.run == 'true'

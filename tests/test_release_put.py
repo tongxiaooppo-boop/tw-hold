@@ -199,3 +199,25 @@ def test_兩支workflow改用put():
     stamp = _one("selfhost_datapack.yml", "來源有沒有變（六個來源檔的更新時間）")["run"]
     assert "release_put.py recover datapack-selfhost" in stamp
     assert "selfhost_freshness.py --manifest" in stamp and "gh release create datapack-selfhost" in stamp
+
+
+def _all_runs():
+    out = []
+    for f in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+        for s in _steps(f.name):
+            if s.get("run"):
+                out.append((f.name, s["run"]))
+    return out
+
+
+def test_全部workflow上傳不用clobber():
+    for name, run in _all_runs():
+        flat = run.replace("\\n", " ")
+        assert not re.search(r"release upload[^\n]*--clobber", flat), name
+    runs = dict()
+    for name, run in _all_runs():
+        runs.setdefault(name, []).append(run)
+    assert any("recover derived-latest" in r for r in runs["rebuild.yml"])
+    coll = [r for r in runs["selfhost_collect.yml"] if "_assets.txt" in r and "recover selfhost-data" in r]
+    assert coll
+    assert coll[0].index("recover selfhost-data") < coll[0].index("> data/selfhost/_assets.txt")

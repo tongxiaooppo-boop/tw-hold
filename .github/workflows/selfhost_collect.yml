@@ -74,6 +74,7 @@ jobs:
           if gh release view selfhost-data >/dev/null 2>&1; then
             # Release 上實際有哪些檔：有列出卻下載失敗 ＝ 錯（重試 3 次仍失敗就中止），不可當成「尚無舊版」
             # （否則閘門沒有基準可比、會放行一份只有 14 天的小檔去覆蓋整份歷史）
+            python scripts/release_put.py recover selfhost-data
             gh release view selfhost-data --json assets --jq '.assets[].name' > data/selfhost/_assets.txt
             for f in raw_prices.parquet inst.parquet margin.parquet notrade.parquet refmark.parquet stophalt.parquet corp_actions.parquet ev_fm_reduction.parquet ev_fm_reduction_done.json ev_official_meta.jsonl forecast_twt48u.jsonl; do
               if grep -qx "$f" data/selfhost/_assets.txt; then
@@ -163,14 +164,14 @@ jobs:
         if: (steps.gate.outcome == 'success') && steps.guard.outputs.run == 'true'
         run: |
           for f in raw_prices.parquet inst.parquet margin.parquet notrade.parquet refmark.parquet stophalt.parquet corp_actions.parquet ev_fm_reduction.parquet ev_fm_reduction_done.json ev_official_meta.jsonl forecast_twt48u.jsonl; do
-            [ -f data/selfhost/$f ] && gh release upload selfhost-data data/selfhost/$f --clobber
+            if [ -f data/selfhost/$f ]; then python scripts/release_put.py put selfhost-data data/selfhost/$f || exit 1; fi
           done
           # 當週最後交易日（guard 通過的排程班）另留一份帶日期的快照（壞版本不能是唯一的版本）；保留最近 4 份
           if [ "${{ github.event_name }}" = "schedule" ]; then
             D=$(date -u +%Y%m%d)
             for f in raw_prices inst margin corp_actions; do
               [ -f data/selfhost/$f.parquet ] && cp data/selfhost/$f.parquet "data/selfhost/snap-$D-$f.parquet" \
-                && gh release upload selfhost-data "data/selfhost/snap-$D-$f.parquet" --clobber
+                && { python scripts/release_put.py put selfhost-data "data/selfhost/snap-$D-$f.parquet" || exit 1; }
             done
             gh release view selfhost-data --json assets --jq '.assets[].name' | grep '^snap-' | sed -E 's/^snap-([0-9]{8})-.*/\1/' \
               | sort -u | head -n -4 | while read old; do
