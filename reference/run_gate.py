@@ -12,6 +12,7 @@ WORKFLOWS = ("global_macro", "chip_flow_evening", "openapi_daily", "revenue_watc
 BACKUP_WINDOW_HOURS = {"openapi_daily": 8, "revenue_watch": 8, "heartbeat": 2}
 HEARTBEAT_LAST_HOUR = 9          # 台北 09:00 後的 heartbeat 備援班直接跳過（開盤前檢查已無意義）
 CHIP_READY_HOUR = 15             # 台北 15:00 後才期待「今天」的籌碼
+CHIP_FINAL_HM = (16, 30)         # 台北 16:30 後的籌碼鬧鐘班＝末班，不看新鮮度一律跑（吸收官方盤後更正；抓取端重抓近 14 日）
 
 
 def _tpe(now_utc: datetime) -> datetime:
@@ -102,6 +103,10 @@ def decide(workflow: str, event: str, source: str | None, now_utc: datetime, *,
     alarm = source == "alarm"
     if event == "workflow_dispatch" and not alarm:
         return True, "手動觸發，照跑"
+    if workflow == "chip_flow_evening" and alarm:
+        t = _tpe(now_utc)
+        if (t.hour, t.minute) >= CHIP_FINAL_HM:
+            return True, "籌碼末班（16:30 後鬧鐘班），不看最大日期一律重抓以吸收官方更正"
     if workflow in ("global_macro", "chip_flow_evening") and (event == "schedule" or alarm):
         if fresh is not None and fresh[0]:
             return False, f"跳過：{fresh[1]}"

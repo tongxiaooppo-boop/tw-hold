@@ -166,3 +166,19 @@ def test_五條workflow都有gate與source輸入():
         for j in mains:
             needs = j["needs"] if isinstance(j["needs"], list) else [j["needs"]]
             assert "gate" in needs and "needs.gate.outputs.run == 'true'" in j["if"], name
+
+
+def test_籌碼末班鬧鐘日期已到仍跑():
+    now = datetime(2026, 11, 18, 8, 43, tzinfo=UTC)          # 台北週三 16:43
+    run, why = decide("chip_flow_evening", "workflow_dispatch", "alarm", now, fresh=(True, "籌碼已到 2026-11-18"))
+    assert run is True and "末班" in why
+
+
+def test_籌碼第一班鬧鐘日期已到照跳過():
+    now = datetime(2026, 11, 18, 7, 23, tzinfo=UTC)          # 台北週三 15:23
+    assert decide("chip_flow_evening", "workflow_dispatch", "alarm", now, fresh=(True, "籌碼已到"))[0] is False
+
+
+def test_籌碼備援cron日期已到照跳過():
+    now = datetime(2026, 11, 18, 10, 28, tzinfo=UTC)         # 台北週三 18:28 GitHub 備援
+    assert decide("chip_flow_evening", "schedule", None, now, fresh=(True, "籌碼已到"))[0] is False
