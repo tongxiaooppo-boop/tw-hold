@@ -37,6 +37,8 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import sys
 import zipfile
 from pathlib import Path
@@ -67,6 +69,48 @@ def price_csv(g: pd.DataFrame) -> str:
         "Volume": g["volume"].fillna(0).astype("int64"),
     })
     return out.to_csv(index=False)
+
+VOLUME_BASIS = "官方成交股數扣單一證券鉅額（不扣組合型、零股、盤後）"
+
+
+def subtract_block(px: pd.DataFrame, block: pd.DataFrame | None, status: pd.DataFrame | None,
+                   block_sha256: str | None = None) -> tuple[pd.DataFrame, dict]:
+    """成交量扣當日鉅額成交股數：volume = max(volume − block_volume, 0)；(ticker, date, market) 三鍵左併，缺 block 不扣。
+    px 需有 ticker／market／date／volume。回 (新 px, stats)。block 為 None → 原樣回傳、applied False。"""
+    if block is None:
+        return px, {"applied": False}
+    b = block[["date", "ticker", "market", "block_volume"]].copy()
+    b["date"] = pd.to_datetime(b["date"])
+    b["ticker"] = b["ticker"].astype(str)
+    key = ["ticker", "date", "market"]
+    out = px.copy()
+    out["_k"] = out[key[0]].astype(str)
+    m = out.assign(ticker=out["_k"]).merge(b.drop_duplicates(["date", "ticker", "market"]), on=key, how="left")
+    bv = m["block_volume"].to_numpy(dtype="float64")
+    vol = m["volume"].to_numpy(dtype="float64")
+    hit = ~pd.isna(bv)
+    new = vol.copy()
+    new[hit] = (vol[hit] - bv[hit]).clip(min=0)
+    clipped = int((hit & (bv > vol)).sum())
+    out = out.drop(columns="_k")
+    out["volume"] = new if px["volume"].dtype.kind == "f" else new.astype(px["volume"].dtype)
+    stats: dict = {"applied": True, "rows": int(hit.sum()), "clipped": clipped, "sha256": block_sha256,
+                   "coverage": {}, "fail_dates": None}
+    if status is not None and len(status):
+        st = status.copy()
+        st["date"] = pd.to_datetime(st["date"])
+        good = st[st["status"].isin(["ok", "empty"])]
+        for mk, g in good.groupby("market"):
+            stats["coverage"][mk] = [str(g["date"].min().date()), str(g["date"].max().date())]
+        first = st["date"].min()
+        okset = set(zip(good["date"], good["market"]))
+        fd: dict[str, list[str]] = {}
+        pxd = px.assign(date=pd.to_datetime(px["date"]))
+        for mk, g in pxd.groupby("market"):
+            days = sorted(d for d in g["date"].unique() if d >= first and (d, mk) not in okset)
+            fd[str(mk)] = [str(pd.Timestamp(d).date()) for d in days[:20]]
+        stats["fail_dates"] = fd
+    return out, stats
 
 
 def inst_csv(g: pd.DataFrame, ticker_name: str) -> str:
@@ -240,12 +284,37 @@ def main(argv=None) -> int:
     ap.add_argument("--tickers", help="逗號分隔，只轉這幾檔（試跑用）")
     ap.add_argument("--since", help="YYYY-MM-DD，只轉這天之後（試跑用）")
     ap.add_argument("--all-codes", action="store_true", help="不限 4 碼（預設只轉 4 碼，與自建收集範圍一致）")
+    ap.add_argument("--block", help="鉅額交易 parquet（selfhost_block.py 產出）；成交量扣掉當日鉅額成交股數，沒有就不扣")
+    ap.add_argument("--block-status", help="鉅額狀態表 parquet；用來列出待補日")
+    ap.add_argument("--manifest", help="merge_manifest.json：把鉅額扣減統計寫進去（欄 volume_ex_block、volume_basis）")
     ap.add_argument("--in-dir", help="讀這個目錄的 adj_prices／raw_prices／inst／margin（每日併入版用 data/selfhost/merged）；預設 data/selfhost")
     a = ap.parse_args(argv)
     d = Path(a.in_dir) if a.in_dir else SH
     adj = pd.read_parquet(d / "adj_prices.parquet")
     adj["date"] = pd.to_datetime(adj["date"])
     raw = pd.read_parquet(d / "raw_prices.parquet", columns=["ticker", "market", "date"])
+    bstats: dict = {"applied": False}
+    bpath = Path(a.block) if a.block else None
+    if bpath is not None and not bpath.exists():
+        print(f"::warning::找不到 {bpath}，未扣鉅額", file=sys.stderr)
+        bpath = None
+    if bpath is not None:
+        bst = Path(a.block_status) if a.block_status else None
+        status = pd.read_parquet(bst) if bst is not None and bst.exists() else None
+        px = adj.merge(raw.assign(date=pd.to_datetime(raw["date"])).drop_duplicates(["ticker", "date"])[["ticker", "date", "market"]],
+                       on=["ticker", "date"], how="left")
+        px, bstats = subtract_block(px, pd.read_parquet(bpath), status, hashlib.sha256(bpath.read_bytes()).hexdigest())
+        adj = px.drop(columns="market")
+        fdates = bstats.get("fail_dates")
+        print(f"[block] 扣鉅額 {bstats['rows']} 列（夾 0：{bstats['clipped']}）；coverage {bstats['coverage']}")
+        if fdates and any(fdates.values()):
+            print(f"::warning::鉅額待補日（下一班補抓後重做）：{fdates}", file=sys.stderr)
+    if a.manifest and Path(a.manifest).exists():
+        mp = Path(a.manifest)
+        mj = json.loads(mp.read_text(encoding="utf-8"))
+        mj["volume_ex_block"] = bstats
+        mj["volume_basis"] = VOLUME_BASIS
+        mp.write_text(json.dumps(mj, ensure_ascii=False, indent=1), encoding="utf-8")
     inst = pd.read_parquet(d / "inst.parquet")
     margin = pd.read_parquet(d / "margin.parquet")
     notrade = pd.read_parquet(d / "notrade.parquet") if (d / "notrade.parquet").exists() else None   # 沒有就不補（舊流程相容）
