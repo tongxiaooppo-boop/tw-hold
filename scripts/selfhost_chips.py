@@ -63,7 +63,7 @@ def _get(url: str, retries: int = _retry.TRIES) -> dict | None:
             r.raise_for_status()
             return r.json()
         except Exception as e:
-            print(f"  請求失敗（第 {i + 1} 次）：{str(e)[:80]}", file=sys.stderr)
+            print(f"  請求失敗（第 {i + 1} 次）：{_retry.short_err(e)}", file=sys.stderr)
             _retry.wait_after_failure(i)
     return None
 

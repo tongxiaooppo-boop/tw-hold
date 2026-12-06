@@ -12,3 +12,13 @@ def wait_after_failure(i: int) -> None:
     """第 i 次（從 0 起算）請求失敗之後呼叫：還有下一次才等（10、20 秒），最後一次失敗不等。"""
     if i < TRIES - 1:
         time.sleep(WAITS[min(i, len(WAITS) - 1)])
+
+
+def short_err(e: object, n: int = 200) -> str:
+    """錯誤訊息過長時保留頭尾、中間以 ' … ' 省略（SSL／連線錯誤的主機與狀態常在尾端）。
+    回 f"{type(e).__name__}: {msg}"（e 是 Exception 時）；e 是字串就只處理字串。長度 ≤ n＋3。"""
+    msg = f"{type(e).__name__}: {e}" if isinstance(e, BaseException) else str(e)
+    if len(msg) <= n:
+        return msg
+    h = n // 2
+    return msg[:h] + " … " + msg[-(n - h):]

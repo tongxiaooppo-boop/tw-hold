@@ -10,6 +10,7 @@ sys.path.insert(0, "scripts")
 import selfhost_adjust as sa  # noqa: E402
 import selfhost_events as se  # noqa: E402
 import selfhost_raw_prices as rp  # noqa: E402
+import _retry  # noqa: E402
 
 
 def _ts(s):
@@ -883,3 +884,62 @@ def test_finmind_token_環境變數結尾換行要去掉(monkeypatch):
     assert se._token() == "abc.def" and sx._token() == "abc.def"
     monkeypatch.setenv("FINMIND_TOKEN", "  abc.def" + chr(13) + chr(10))
     assert se._token() == "abc.def" and sx._token() == "abc.def"
+
+
+# ───────── 抓取小修（T-015／T-014／T-107） ─────────
+def test_num_內含空白():
+    assert rp._num_signed("- 0.35") == -0.35
+    assert rp._num_signed(" +1.5 ") == 1.5
+    assert rp._mark("- 0.80 ") == ("", -0.8)
+    assert rp._num("1, 234.5") == 1234.5
+
+
+def test_short_err_保留頭尾():
+    s = "a" * 300 + "HOST:443"
+    r = _retry.short_err(s)
+    assert r.endswith("HOST:443") and r.startswith("aaa") and len(r) <= 203
+    assert _retry.short_err("short") == "short"
+    assert _retry.short_err(ValueError("x")) == "ValueError: x"
+
+
+_TWSE_FIELDS = ["證券代號", "證券名稱", "成交股數", "成交筆數", "成交金額", "開盤價", "最高價", "最低價", "收盤價", "漲跌(+/-)", "漲跌價差"]
+_TPEX_FIELDS = ["代號", "名稱", "收盤", "漲跌", "開盤", "最高", "最低", "均價", "成交股數", "成交金額(元)", "成交筆數",
+                "最後買價", "最後買量(千股)", "最後賣價", "最後賣量(千股)", "發行股數", "次日參考價", "次日漲停價", "次日跌停價"]
+
+
+def test_fetch_twse_OK但無行情表當失敗(monkeypatch):
+    from datetime import date
+    monkeypatch.setattr(rp, "_get", lambda url: {"stat": "OK", "date": "20261204",
+                        "tables": [{"title": "價格指數", "fields": ["指數"], "data": [["x"]]}]})
+    assert rp.fetch_twse(date(2026, 12, 4)) is None
+
+
+def test_fetch_twse_標題改版仍以欄位找到表(monkeypatch):
+    from datetime import date
+    row = ["2330", "台積電", "1,000", "10", "500,000", "500", "510", "495", "505", "+", "5"]
+    monkeypatch.setattr(rp, "_get", lambda url: {"stat": "OK", "date": "20261204",
+                        "tables": [{"title": "收盤行情(新)", "fields": _TWSE_FIELDS, "data": [row]}]})
+    df = rp.fetch_twse(date(2026, 12, 4))
+    assert len(df) == 1 and df.iloc[0]["close"] == 505
+
+
+def test_fetch_tpex_休市空表(monkeypatch):
+    from datetime import date
+    monkeypatch.setattr(rp, "_get", lambda url: {"stat": "ok", "date": "20261206",
+                        "tables": [{"title": "上櫃股票行情", "totalCount": 0, "fields": _TPEX_FIELDS, "data": []}]})
+    df = rp.fetch_tpex(date(2026, 12, 6))
+    assert df is not None and df.empty
+
+
+def test_fetch_tpex_無行情表當失敗(monkeypatch):
+    from datetime import date
+    for tables in (None, [], [{"title": "x", "totalCount": 1, "fields": ["代號", "名稱"], "data": [["1", "a"]]}]):
+        monkeypatch.setattr(rp, "_get", lambda url, t=tables: {"stat": "ok", "date": "20261204", "tables": t})
+        assert rp.fetch_tpex(date(2026, 12, 4)) is None
+
+
+def test_fetch_tpex_stat非ok當失敗(monkeypatch):
+    from datetime import date
+    monkeypatch.setattr(rp, "_get", lambda url: {"stat": "error", "date": "20261204",
+                        "tables": [{"totalCount": 0, "fields": _TPEX_FIELDS, "data": []}]})
+    assert rp.fetch_tpex(date(2026, 12, 4)) is None

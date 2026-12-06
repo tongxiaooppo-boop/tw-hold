@@ -24,6 +24,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 import time
 from collections.abc import Callable
@@ -71,13 +72,13 @@ def _get(url: str, retries: int = _retry.TRIES) -> dict | None:
             r.raise_for_status()
             return r.json()
         except Exception as e:   # 網路／JSON 錯誤 → 退避重試
-            print(f"  請求失敗（第 {i + 1} 次）：{str(e)[:80]}", file=sys.stderr)
+            print(f"  請求失敗（第 {i + 1} 次）：{_retry.short_err(e)}", file=sys.stderr)
             _retry.wait_after_failure(i)
     return None
 
 
 def _num(x) -> float | None:
-    s = str(x).replace(",", "").strip()
+    s = re.sub(r"\s+", "", str(x).replace(",", ""))
     if s in ("", "--", "---", "----", "X0.00", "nan"):
         return None
     try:
@@ -104,7 +105,7 @@ def _mark(sign_cell, diff_cell=None) -> tuple[str, float | None]:
 
 
 def _num_signed(x) -> float | None:
-    s = str(x).replace(",", "").strip()
+    s = re.sub(r"\s+", "", str(x).replace(",", ""))
     try:
         return float(s)
     except ValueError:
@@ -149,6 +150,15 @@ def _rows(table: dict, idx: dict[str, str], market: str, d: str,
     return pd.DataFrame(out, columns=COLS)
 
 
+def _find_table(tables: list | None, need: tuple[str, ...]) -> dict | None:
+    """回第一個 fields 含全部 need 欄名的表（官方改標題時仍找得到）；沒有回 None。"""
+    for t in tables or []:
+        fields = [str(f) for f in (t.get("fields") or [])]
+        if all(n in fields for n in need):
+            return t
+    return None
+
+
 def fetch_twse(d: date, keep: Callable[[str], bool] = _is_stock4) -> pd.DataFrame | None:
     """None＝抓取失敗；空表＝休市。"""
     ymd = d.strftime("%Y%m%d")
@@ -163,12 +173,18 @@ def fetch_twse(d: date, keep: Callable[[str], bool] = _is_stock4) -> pd.DataFram
     if str(j.get("date")) != ymd:
         print(f"::warning::TWSE {ymd} 回應日期 {j.get('date')} 不符，丟棄", file=sys.stderr)
         return None
-    for t in j.get("tables", []):
-        if t.get("title") and "每日收盤行情" in t["title"] and t.get("data"):
-            return _rows(t, {"open": "開盤價", "high": "最高價", "low": "最低價", "close": "收盤價",
-                             "volume": "成交股數", "value": "成交金額",
-                             "sign": "漲跌(+/-)", "diff": "漲跌價差"}, "TW", ymd, keep)
-    return pd.DataFrame(columns=COLS)
+    tables = j.get("tables") or []
+    t = next((t for t in tables if t.get("title") and "每日收盤行情" in t["title"] and t.get("data")), None)
+    if t is None:
+        t = _find_table(tables, ("開盤價", "收盤價", "成交股數"))
+        if t is not None and not t.get("data"):
+            t = None
+    if t is None:
+        print(f"::warning::TWSE {ymd} stat=OK 但找不到每日收盤行情表（可能改版），當失敗處理", file=sys.stderr)
+        return None
+    return _rows(t, {"open": "開盤價", "high": "最高價", "low": "最低價", "close": "收盤價",
+                     "volume": "成交股數", "value": "成交金額",
+                     "sign": "漲跌(+/-)", "diff": "漲跌價差"}, "TW", ymd, keep)
 
 
 def fetch_tpex(d: date, keep: Callable[[str], bool] = _is_stock4) -> pd.DataFrame | None:
@@ -179,10 +195,17 @@ def fetch_tpex(d: date, keep: Callable[[str], bool] = _is_stock4) -> pd.DataFram
     if str(j.get("date")) != ymd:
         print(f"::warning::TPEx {ymd} 回應日期 {j.get('date')} 不符，丟棄", file=sys.stderr)
         return None
-    tabs = j.get("tables") or []
-    if not tabs or not tabs[0].get("totalCount") or not tabs[0].get("data"):
+    stat = j.get("stat")
+    if stat is not None and str(stat).lower() != "ok":
+        print(f"::warning::TPEx {ymd} 回應 stat={stat!r}，當失敗處理", file=sys.stderr)
+        return None
+    tab = _find_table(j.get("tables"), ("開盤", "收盤", "成交股數"))
+    if tab is None:
+        print(f"::warning::TPEx {ymd} stat=OK 但找不到每日收盤行情表（可能改版），當失敗處理", file=sys.stderr)
+        return None
+    if not tab.get("totalCount") or not tab.get("data"):
         return pd.DataFrame(columns=COLS)           # 休市
-    return _rows(tabs[0], {"open": "開盤", "high": "最高", "low": "最低", "close": "收盤",
+    return _rows(tab, {"open": "開盤", "high": "最高", "low": "最低", "close": "收盤",
                            "volume": "成交股數", "value": "成交金額(元)", "sign": "漲跌"}, "TWO", ymd, keep)
 
 

@@ -91,7 +91,7 @@ def _get_text(url: str = URL, retries: int = _retry.TRIES) -> str | None:
             r.encoding = "utf-8-sig"
             return r.text
         except Exception as e:
-            print(f"請求失敗（第 {i + 1} 次）：{str(e)[:80]}", file=sys.stderr)
+            print(f"請求失敗（第 {i + 1} 次）：{_retry.short_err(e)}", file=sys.stderr)
             _retry.wait_after_failure(i)
     return None
 
