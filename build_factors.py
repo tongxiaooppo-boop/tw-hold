@@ -294,17 +294,46 @@ def _universe_financials() -> tuple[set[str], dict[str, float], pd.Series, pd.Se
     return fin, shares, mc, ind
 
 
-def _top500_by_mktcap(qf: pd.DataFrame, prices: pd.DataFrame | None) -> set[str] | None:
-    """退化估法：universe.parquet 不在時，用「capital_stock × 最新收盤」估市值前 500；
-    缺收盤就不篩（回 None）。"""
-    if prices is None or "capital_stock" not in qf.columns:
-        return None
+def _fallback_shares(qf: pd.DataFrame, basic_path=Path("data/upstream/company_basic.parquet")) -> pd.Series:
+    """ticker → 今天基準普通股數（市值退路用）。每檔取最新一季：
+    par = par_today_known(該檔 company_basic 列)；拿不到面額就不放（NaN，不再用股本÷10 猜）；
+    否則 shares_today_basis(ticker, 淨股本口徑, period_end, par, preferred_shares)。
+    company_basic 不在／事件表讀不到 → 回空 Series 並印 warning（不拋）。"""
+    from reference import share_basis as sb
     from screener.screen import _cap_basis
+    empty = pd.Series(dtype=float)
+    if not Path(basic_path).exists() or "capital_stock" not in qf.columns:
+        print("::warning::company_basic 不在，市值退路留空", file=sys.stderr)
+        return empty
+    basic_rows = pd.read_parquet(basic_path)
+    basics = {str(r["ticker"]): r for r in basic_rows.to_dict("records")}
     q2 = qf.sort_values("period_end").groupby("ticker").tail(1).copy()
-    q2["_cap"] = _cap_basis(q2)   # advance_capital > 0 用 capital_stock，其餘 capital_net
-    latest = q2[["ticker", "_cap"]]
-    mc = latest.merge(prices, on="ticker")
-    mc["market_cap"] = mc["close"] * mc["_cap"] / 10.0
+    q2["_cap"] = _cap_basis(q2)
+    out = {}
+    try:
+        for r in q2.to_dict("records"):
+            t = str(r["ticker"])
+            b = basics.get(t)
+            par = sb.par_today_known(b)
+            if par is None:
+                continue
+            v = sb.shares_today_basis(t, r["_cap"], r["period_end"], par, b.get("preferred_shares"))
+            if v is not None:
+                out[t] = v
+    except sb.EventsUnavailable as e:
+        print(f"::warning::股數事件表讀不到，市值退路留空：{e}", file=sys.stderr)
+        return empty
+    return pd.Series(out, dtype=float)
+
+
+def _top500_by_mktcap(qf: pd.DataFrame, prices: pd.DataFrame | None,
+                      fallback_shares: pd.Series | None = None) -> set[str] | None:
+    """退化估法：universe.parquet 不在時，用「面額×股數（fallback_shares）× 最新收盤」估市值前 500；
+    缺收盤或缺股數就不篩（回 None）。"""
+    if prices is None or fallback_shares is None or fallback_shares.empty:
+        return None
+    mc = prices[["ticker", "close"]].copy()
+    mc["market_cap"] = mc["close"] * mc["ticker"].map(fallback_shares)
     return set(mc.dropna(subset=["market_cap"]).nlargest(500, "market_cap")["ticker"])
 
 
@@ -328,19 +357,21 @@ def screen_all() -> dict:
     if raw_close_hist is not None:
         g2_note = assert_raw_not_adjusted(raw_close_hist, price_hist, div)
     top500, uni_note = _universe_top500()
+    fb = _fallback_shares(qf)
     if top500 is None:
-        est = _top500_by_mktcap(qf, prices)
+        est = _top500_by_mktcap(qf, prices, fb)
         if est is not None:
-            top500, uni_note = est, uni_note + "；改用 capital_stock×收盤 估市值前500"
+            top500, uni_note = est, uni_note + "；改用面額×股數 估市值前500"
 
     dep = screen_deposit(qf, divf, prices=prices, vol=vol,
                          industry=uni_industry if not uni_industry.empty else None,
                          market_cap=fin_mktcap if not fin_mktcap.empty else None,
-                         rank_universe=top500)
+                         rank_universe=top500, fallback_shares=fb)
     val = screen_value(qf, prices=prices,
                        industry=uni_industry if not uni_industry.empty else None,
                        rank_universe=top500,
-                       market_cap=fin_mktcap if not fin_mktcap.empty else None)
+                       market_cap=fin_mktcap if not fin_mktcap.empty else None,
+                       fallback_shares=fb)
     dep["in_top500"] = True if top500 is None else dep["ticker"].isin(top500)
     val["in_top500"] = True if top500 is None else val["ticker"].isin(top500)
 

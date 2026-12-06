@@ -12,7 +12,7 @@ def test_market_cap_fallback_uses_capital_net():
     d = pd.DataFrame({"capital_stock": [1000.0, 1000.0, 1000.0],
                       "capital_net": [400.0, np.nan, 400.0]}, index=["a", "b", "c"])
     close = pd.Series([10.0, 10.0, 10.0], index=d.index)
-    mc = sc._market_cap(sc._cap_basis(d), close)
+    mc = sc._market_cap(close, sc._cap_basis(d) / 10.0)
     assert mc["a"] == pytest.approx(10.0 * 400.0 / 10.0)
     assert np.isnan(mc["b"])                       # NaN 不退回 capital_stock
     # 沒有 capital_net 欄 → 用 capital_stock
@@ -30,7 +30,7 @@ def test_screen_deposit_market_cap_uses_capital_net():
     divf = pd.DataFrame({"ticker": ["2330"], "last_cash_dividend": [1.0], "div_years": [10], "div_cut_5y": [False],
                          "earnings_div_ratio": [1.0], "payout_ratio_ttm": [0.5]})
     prices = pd.DataFrame({"ticker": ["2330"], "close": [10.0]})
-    out = sc.screen_deposit(q, divf, prices=prices, asof=ASOF)
+    out = sc.screen_deposit(q, divf, prices=prices, asof=ASOF, fallback_shares=pd.Series({"2330": 40.0}))
     assert out["market_cap"].iloc[0] == pytest.approx(400.0)
 
 

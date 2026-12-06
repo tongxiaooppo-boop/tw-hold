@@ -75,9 +75,11 @@ def _cap_basis(d: pd.DataFrame) -> pd.Series:
     return gross.where(adv > 0, d["capital_net"])
 
 
-def _market_cap(row_capital_stock: pd.Series, close: pd.Series) -> pd.Series:
-    """市值 = 收盤 × 在外流通股數；股數 = 股本 ÷ 10（面額）。"""
-    return close * (row_capital_stock / 10.0)
+def _market_cap(close: pd.Series, shares: pd.Series | None) -> pd.Series:
+    """市值 = 收盤 × 今天基準普通股數（退路）；沒給股數 → 全 NaN（不再用股本 ÷ 10 猜）。"""
+    if shares is None:
+        return pd.Series(np.nan, index=close.index)
+    return close * shares.reindex(close.index)
 
 
 def screen_deposit(qf: pd.DataFrame, divf: pd.DataFrame,
@@ -86,7 +88,8 @@ def screen_deposit(qf: pd.DataFrame, divf: pd.DataFrame,
                    asof: pd.Timestamp | None = None,
                    industry: pd.Series | None = None,
                    market_cap: pd.Series | None = None,
-                   rank_universe: set[str] | None = None) -> pd.DataFrame:
+                   rank_universe: set[str] | None = None,
+                   fallback_shares: pd.Series | None = None) -> pd.DataFrame:
     """定存區篩選。
 
     prices: `[ticker, close]`（最新收盤）；vol: `[ticker, ann_vol]`（年化週報酬標準差）。
@@ -94,7 +97,7 @@ def screen_deposit(qf: pd.DataFrame, divf: pd.DataFrame,
     industry: `ticker → 產業別`（來自 universe）——結構性高槓桿產業（金融）的負債比
     門檻改用產業中位數（PRD §7.1「或產業中位數 × 1.5」的精神）。沒給 → 一律 `> 0.75`。
     market_cap: `ticker → 市值`（來自 universe，已算好）——金融股資產負債表沒有
-    `capital_stock`，市值只能靠這個。沒給 → 退回 `capital_stock × 收盤`。
+    `capital_stock`，市值只能靠這個。沒給 → 退回 fallback_shares×收盤，沒有就留空。
     """
     asof = pd.Timestamp(asof or pd.Timestamp.now()).normalize()
     d = _latest_per_ticker(qf, asof).merge(divf, on="ticker", how="left")
@@ -108,11 +111,12 @@ def screen_deposit(qf: pd.DataFrame, divf: pd.DataFrame,
     if prices is not None:
         px = prices.set_index("ticker")["close"]
         d["close"] = px.reindex(d.index)
-        d["market_cap"] = _market_cap(_cap_basis(d), d["close"])
+        d["market_cap"] = _market_cap(d["close"], fallback_shares)
         if market_cap is not None:
             d["market_cap"] = market_cap.reindex(d.index).fillna(d["market_cap"])
         shares = (d["market_cap"] / d["close"]).replace([np.inf, -np.inf], np.nan)
-        shares = shares.fillna(_cap_basis(d) / 10.0)
+        if fallback_shares is not None:
+            shares = shares.fillna(fallback_shares.reindex(d.index))
         d["fcf_cover"] = d["ttm_fcf"] / (d["last_cash_dividend"] * shares)
         d["fcf_yield"] = d["ttm_fcf"] / d["market_cap"]
     else:
@@ -167,12 +171,13 @@ def screen_value(qf: pd.DataFrame, prices: pd.DataFrame | None = None,
                  asof: pd.Timestamp | None = None,
                  industry: pd.Series | None = None,
                  rank_universe: set[str] | None = None,
-                 market_cap: pd.Series | None = None) -> pd.DataFrame:
+                 market_cap: pd.Series | None = None,
+                 fallback_shares: pd.Series | None = None) -> pd.DataFrame:
     """價值區篩選。品質門檻 Piotroski F-Score ≥ 6 + 剔除價值陷阱，
     再按 Magic Formula 精神 rank(品質) + rank(便宜)。
 
     market_cap: `ticker → 市值`（來自 universe，掛牌股數×收盤，已算好）——面額≠10 的股票
-    用「股本÷10」估股數會錯。沒給或缺該代號 → 退回 `股本 ÷ 10 × 收盤`。
+    用「股本÷10」估股數會錯。沒給或缺該代號 → 退回 fallback_shares×收盤，沒有就留空。
 
     rank_universe: 只在這些代號內排百分位（線上傳市值前 500），範圍外過關股的
     `value_score` 為 NaN。這樣補資料讓母體變大時，不會牽動買得到的股票的名次。
@@ -205,7 +210,7 @@ def screen_value(qf: pd.DataFrame, prices: pd.DataFrame | None = None,
     if prices is not None:
         px = prices.set_index("ticker")["close"]
         d["close"] = px.reindex(d.index)
-        d["market_cap"] = d["close"] * (_cap_basis(d) / 10.0)
+        d["market_cap"] = _market_cap(d["close"], fallback_shares)
         if market_cap is not None:
             d["market_cap"] = market_cap.reindex(d.index).fillna(d["market_cap"])
         d["norm_pe"] = d["close"] / d["normalized_eps"]

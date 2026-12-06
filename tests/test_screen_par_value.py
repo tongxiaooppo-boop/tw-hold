@@ -36,14 +36,14 @@ def test_value_uses_universe_market_cap():
 
 
 def test_value_fallback_without_market_cap():
-    out = sc.screen_value(_q(100.0), prices=PRICES, asof=ASOF)
+    out = sc.screen_value(_q(100.0), prices=PRICES, asof=ASOF, fallback_shares=pd.Series({T: 100.0}))
     assert out["market_cap"].iloc[0] == pytest.approx(1000.0)
     assert out["fcf_yield"].iloc[0] == pytest.approx(0.1)
 
 
 def test_value_fallback_when_ticker_missing():
     out = sc.screen_value(_q(100.0), prices=PRICES, asof=ASOF,
-                          market_cap=pd.Series({"9999": 4000.0}))
+                          market_cap=pd.Series({"9999": 4000.0}), fallback_shares=pd.Series({T: 100.0}))
     assert out["market_cap"].iloc[0] == pytest.approx(1000.0)
 
 
@@ -54,5 +54,5 @@ def test_deposit_fcf_cover_uses_market_cap_shares():
 
 
 def test_deposit_fcf_cover_fallback():
-    out = sc.screen_deposit(_q(400.0), _divf(), prices=PRICES, asof=ASOF)
+    out = sc.screen_deposit(_q(400.0), _divf(), prices=PRICES, asof=ASOF, fallback_shares=pd.Series({T: 100.0}))
     assert out["fcf_cover"].iloc[0] == pytest.approx(4.0)   # 股數 100

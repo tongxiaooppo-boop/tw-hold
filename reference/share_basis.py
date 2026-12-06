@@ -60,6 +60,21 @@ def common_par_today(basic: dict | None) -> float:
     return float(capital / total) if _positive(capital) and total > 0 else 10.0
 
 
+def par_today_known(basic: dict | None) -> float | None:
+    """同 common_par_today，但官方面額與「實收資本÷總發行股數」都拿不到時回 None（不退 10）。"""
+    basic = basic or {}
+    par = basic.get("par_value")
+    if _positive(par):
+        return float(par)
+    issued = basic.get("issued_shares")
+    pref = basic.get("preferred_shares")
+    total = 0.0
+    if issued is not None and math.isfinite(issued) and issued >= 0:
+        total = issued + (pref if _positive(pref) else 0)
+    capital = basic.get("paid_in_capital")
+    return float(capital / total) if _positive(capital) and total > 0 else None
+
+
 def common_equity(ticker: str, latest, basic: dict | None = None) -> float | None:
     pref = (basic or {}).get("preferred_shares")
     pref = pref if _positive(pref) else 0.0
