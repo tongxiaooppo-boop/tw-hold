@@ -24,12 +24,16 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 import time
 import urllib.request
 from datetime import date, timedelta
 from pathlib import Path
 
 import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from reference import completeness as cp  # noqa: E402
 
 URL = "https://www.twse.com.tw/rwd/zh/fund/BFI82U?response=json&type=day&dayDate={d}"
 OUT = Path(__file__).resolve().parents[1] / "data" / "reference" / "inst_flow.parquet"
@@ -44,8 +48,15 @@ def _num(x: str) -> int:
     return int(str(x).replace(",", "").strip())
 
 
+class IncompleteDay(ValueError):
+    """官方有回資料（stat OK）但缺必填分類或加總對不上＝真的少一天，不是假日。"""
+
+
 def parse(j: dict) -> dict | None:
-    """BFI82U JSON → `{date, foreign, trust, dealer, total}`（元）；不是 OK／缺列 → None。"""
+    """BFI82U JSON → `{date, foreign, trust, dealer, total}`（元）。
+
+    stat 不是 OK／沒有 data（假日）→ None；stat OK 但缺必填分類或加總不符 → raise IncompleteDay。
+    「外資自營商」為可選（缺就當 0）。"""
     if j.get("stat") != "OK" or not j.get("data"):
         return None
     by = {str(r[0]).strip(): _num(r[3]) for r in j["data"]}
@@ -59,13 +70,15 @@ def parse(j: dict) -> dict | None:
     parts = {"dealer_self": _get("自營商(自行買賣)"), "dealer_hedge": _get("自營商(避險)"),
              "trust": _get("投信"), "foreign_main": _get("外資及陸資(不含外資自營商)"),
              "foreign_dealer": _get("外資自營商"), "total": _get("合計")}
-    if any(parts[k] is None for k in ("dealer_self", "dealer_hedge", "trust", "foreign_main", "total")):
-        return None
+    names = {"dealer_self": "自營商(自行買賣)", "dealer_hedge": "自營商(避險)", "trust": "投信",
+             "foreign_main": "外資及陸資(不含外資自營商)", "total": "合計"}
+    miss = [n for k, n in names.items() if parts[k] is None]
+    if miss:
+        raise IncompleteDay(f"{j.get('date')} 缺分類：{'、'.join(miss)}")
     foreign = parts["foreign_main"] + (parts["foreign_dealer"] or 0)
     dealer = parts["dealer_self"] + parts["dealer_hedge"]
     if abs(foreign + parts["trust"] + dealer - parts["total"]) > 1:
-        print(f"::warning::{j.get('date')} 外資+投信+自營≠官方合計，略過：{parts}")
-        return None
+        raise IncompleteDay(f"{j.get('date')} 外資+投信+自營≠官方合計：{parts}")
     return {"date": pd.Timestamp(str(j["date"])), "foreign": foreign,
             "trust": parts["trust"], "dealer": dealer, "total": parts["total"]}
 
@@ -113,9 +126,15 @@ def main(argv: list[str] | None = None) -> None:
     have = set(pd.to_datetime(old["date"]).dt.date) if old is not None else set()
     want = plan_days(have, date.today(), old is not None, days)
     recs, fails = [], 0
+    bad: list[tuple[date, str]] = []
     for d in want:
         try:
             r = fetch_day(d)
+        except IncompleteDay as e:
+            bad.append((d, str(e)))
+            print(f"::warning::{e}")
+            time.sleep(SLEEP)
+            continue
         except Exception as e:  # noqa: BLE001
             fails += 1
             print(f"::warning::{d} 抓取失敗：{type(e).__name__}: {e}")
@@ -124,6 +143,9 @@ def main(argv: list[str] | None = None) -> None:
         if r is not None:
             recs.append(r)
         time.sleep(SLEEP)
+    # 舊檔已有值就保留舊值（原行為），不算缺；舊檔沒有的 bad 日才是真的少一天
+    bad_missing = [d for d, _ in bad if d not in have]
+    cp.report(cp.date_gaps("三大法人", [], bad_missing, level="red"))
     if not recs:
         print(f"這次沒有新增（嘗試 {len(want)} 天，失敗 {fails}；假日或 TWSE 還沒更新）")
         return

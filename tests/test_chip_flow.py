@@ -52,12 +52,49 @@ def test_parse_bfi82u_加總對得上官方合計():
     assert r["total"] == r["foreign"] + r["trust"] + r["dealer"]
 
 
-def test_parse_bfi82u_非OK或缺列或加總不符_回None():
+def test_parse_holiday_returns_none():
     assert fi.parse({"stat": "很抱歉，沒有符合條件的資料!"}) is None
-    j = _bfi(); j["data"] = j["data"][:3]
-    assert fi.parse(j) is None
-    j = _bfi(); j["data"][-1][3] = "1"                # 合計被改 → 對不上
-    assert fi.parse(j) is None
+
+
+def test_parse_missing_category_raises():
+    import pytest
+    j = _bfi(); j["data"] = [r for r in j["data"] if r[0] != "投信"]
+    with pytest.raises(fi.IncompleteDay, match="缺分類：投信"):
+        fi.parse(j)
+
+
+def test_parse_sum_mismatch_raises():
+    import pytest
+    j = _bfi(); j["data"][-1][3] = f"{int(j['data'][-1][3].replace(',', '')) + 1000:,}"
+    with pytest.raises(fi.IncompleteDay):
+        fi.parse(j)
+
+
+def test_parse_foreign_dealer_optional():
+    j = _bfi(); j["data"] = [r for r in j["data"] if r[0] != "外資自營商"]
+    r = fi.parse(j)
+    assert r["foreign"] == 2_621_799_962
+
+
+def test_main_flags_only_days_missing_in_old(tmp_path, monkeypatch):
+    from datetime import date
+    out = tmp_path / "inst_flow.parquet"
+    flag = tmp_path / "flag"
+    d_old, d_new = date(2026, 12, 3), date(2026, 12, 4)
+    pd.DataFrame([{"date": pd.Timestamp(d_old), "foreign": 1, "trust": 1, "dealer": 1, "total": 3}]
+                 ).to_parquet(out, index=False)
+    monkeypatch.setattr(fi, "OUT", out)
+    monkeypatch.setenv("COMPLETENESS_FLAG", str(flag))
+    monkeypatch.setattr(fi.time, "sleep", lambda s: None)
+    monkeypatch.setattr(fi, "plan_days", lambda *a, **k: [d_old, d_new])
+
+    def fake(d):
+        raise fi.IncompleteDay(f"{d} 缺分類：投信")
+
+    monkeypatch.setattr(fi, "fetch_day", fake)
+    fi.main([])
+    txt = flag.read_text(encoding="utf-8")
+    assert "缺 1 天：2026-12-04" in txt and "2026-12-03" not in txt
 
 
 def test_reader_沒檔或壞檔_回空表(tmp_path, monkeypatch):

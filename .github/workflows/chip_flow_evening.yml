@@ -64,6 +64,8 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
+    env:
+      COMPLETENESS_FLAG: ${{ github.workspace }}/.completeness_red
     steps:
       - uses: actions/checkout@v4
 
@@ -97,3 +99,7 @@ jobs:
           DATA_REPO_PAT: ${{ secrets.DATA_REPO_PAT }}
           DATA_REPO: ${{ vars.DATA_REPO }}
         run: python scripts/refdata_sync.py push data/reference/foreign_futures.parquet data/reference/inst_flow.parquet
+
+      - name: 完整度檢查結果
+        if: always()
+        run: python -m reference.completeness --finish
