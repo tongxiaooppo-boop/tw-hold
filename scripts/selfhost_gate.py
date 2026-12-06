@@ -28,6 +28,8 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from reference import completeness as cp  # noqa: E402
 DATASETS = {"raw_prices": "raw_prices.parquet", "inst": "inst.parquet", "margin": "margin.parquet",
             "corp_actions": "corp_actions.parquet",
             # shares（D04 逐日股本）2026-11-08 退出排程，不再進閘門（Release 種子保留當備用）
@@ -40,6 +42,9 @@ SHRINK_TOL = 0.001
 IDENT_DAYS = 20
 IDENT_MAX = 0.05       # 法人恆等式不符／自營缺值 比例上限
 OHLC_MAX = 0.01        # OHLC 違反比例上限
+WINDOW_DAYS = 60       # 中間缺日檢查的視窗（live 最近 60 個有資料日）
+MID_RATIO = 0.5        # 視窗內某天某市場家數 < 該市場視窗中位數 × 0.5 → 當成那天整批缺
+LOST_WARN_MAX = 20     # 舊鍵遺失 ≤ 此數只警告，> 則擋
 
 
 def _summary(df: pd.DataFrame, daily: bool) -> dict:
@@ -78,6 +83,71 @@ def check_dataset(name: str, live: pd.DataFrame, base: pd.DataFrame | None) -> l
             if floor and cnt.loc[last, m] < floor:
                 errs.append(f"{name}/{m}：{last.date()} 只有 {int(cnt.loc[last, m])} 檔，低於絕對下限 {floor}")
     return errs
+
+
+def sec_class(ticker: str) -> str:
+    """代號（去掉 .TW／.TWO 後綴）以 "00" 開頭 → "ETF"，否則 "股票"。"""
+    t = str(ticker)
+    for suf in (".TWO", ".TW"):
+        if t.endswith(suf):
+            t = t[: -len(suf)]
+            break
+    return "ETF" if t.startswith("00") else "股票"
+
+
+def _group_counts(df: pd.DataFrame) -> dict[str, int]:
+    """依「市場／種類」分格的不重複 ticker 數。"""
+    if not len(df):
+        return {}
+    x = df[["market", "ticker"]].drop_duplicates()
+    key = x["market"].astype(str) + "／" + x["ticker"].map(sec_class)
+    return {str(k): int(v) for k, v in key.value_counts().items()}
+
+
+def continuity_findings(name: str, live: pd.DataFrame, base: pd.DataFrame | None) -> list[cp.Finding]:
+    """T-009／T-013／T-099：整類漏接、中間缺日、舊資料遺失。live 缺 ticker／market 欄的項目會跳過。"""
+    out: list[cp.Finding] = []
+    if live is None or not len(live) or "date" not in live.columns:
+        return out
+    has_m, has_t = "market" in live.columns, "ticker" in live.columns
+    ld = pd.to_datetime(live["date"]).dt.normalize()
+    lv = live.assign(_d=ld)
+    if base is not None and len(base) and has_m:
+        bd = pd.to_datetime(base["date"]).dt.normalize()
+        b_last = bd.max()
+        l_last = ld.max()
+        b_top = base[bd == b_last]
+        l_top = lv[lv["_d"] == l_last]
+        miss_m = sorted(set(b_top["market"].astype(str)) - set(l_top["market"].astype(str)))
+        for m in miss_m:
+            out += cp.failed(name, f"最新日 {l_last.date()} 缺市場 {m}", level="block")
+        if has_t and "ticker" in base.columns:
+            out += cp.groups_vs_prev(name, _group_counts(l_top), _group_counts(b_top),
+                                     ratio=0.9, min_prev=5, level="block")
+    if has_m:
+        days = sorted(ld.unique())[-WINDOW_DAYS:]
+        win = lv[lv["_d"].isin(days)]
+        for m, g in win.groupby(win["market"].astype(str)):
+            cnt = g.groupby("_d").size()
+            out += cp.date_gaps(f"{name}/{m}", cnt.index, days, level="block")
+            med = float(cnt.median())
+            low = cnt[cnt < med * MID_RATIO]
+            if len(low):
+                items = "、".join(f"{d:%Y-%m-%d} 只有 {int(n)} 檔" for d, n in low.head(5).items())
+                more = "…等" if len(low) > 5 else ""
+                out += cp.failed(f"{name}/{m}", f"{items}{more}（視窗中位數 {int(med)}）", level="block")
+    if base is not None and len(base) and has_t and "ticker" in base.columns:
+        bk = pd.DataFrame({"ticker": base["ticker"].astype(str),
+                           "dt": pd.to_datetime(base["date"]).dt.normalize()}).drop_duplicates()
+        lk = pd.DataFrame({"ticker": live["ticker"].astype(str), "dt": ld}).drop_duplicates()
+        gone = bk.merge(lk, on=["ticker", "dt"], how="left", indicator=True)
+        gone = gone[gone["_merge"] == "left_only"]
+        k = len(gone)
+        if k:
+            eg = "、".join(f"{r.ticker}/{r.dt:%Y-%m-%d}" for r in gone.head(3).itertuples())
+            out += cp.failed(name, f"上一版有、這版不見的 {k} 筆（例 {eg}）",
+                             level="warn" if k <= LOST_WARN_MAX else "block")
+    return out
 
 
 def _recent(df: pd.DataFrame) -> pd.DataFrame:
@@ -291,6 +361,9 @@ def main(argv=None) -> int:
         bp = base_dir / fn
         base = pd.read_parquet(bp) if bp.exists() else None
         errs += check_dataset(name, live, base)
+        if name in DAILY:
+            for f in cp.guarded(name, lambda: continuity_findings(name, live, base), level="block"):
+                (errs if f.level == "block" else warns).append(f"{name}：{f.detail}")
         ce, cw = content_checks(name, live)
         errs += ce
         warns += cw

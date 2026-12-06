@@ -27,6 +27,10 @@ from pathlib import Path
 
 import pandas as pd
 
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from reference import completeness as cp  # noqa: E402
+
 ANCHORS = {"0050": "TW", "2330": "TW", "6488": "TWO"}
 SHRINK_TOL = 0.02
 ROWS_TOL = {"inst": 0.10}  # 完整日各表各市場列數相對已發佈那包的容許縮水，預設 0.05（merge 已退回殘缺日，這裡是 zip 層第二道）；
@@ -55,7 +59,14 @@ def check(zip_path: Path, manifest: dict, raw: pd.DataFrame, published: dict | N
         if bad:
             errs.append(f"zip 內容損壞：{bad}")
         names = zf.namelist()
-        stats["price_files"] = sum(1 for n in names if n.startswith("data/") and n.count("/") == 1 and n.endswith((".TW.csv", ".TWO.csv")))
+        price_names = [n for n in names if n.startswith("data/") and n.count("/") == 1 and n.endswith((".TW.csv", ".TWO.csv"))]
+        stats["price_files"] = len(price_names)
+        by_group: dict[str, int] = {}
+        for n in price_names:
+            code, _, suf = n[len("data/"):-len(".csv")].rpartition(".")
+            g = f"{suf}／{'ETF' if code.startswith('00') else '股票'}"
+            by_group[g] = by_group.get(g, 0) + 1
+        stats["price_files_by_group"] = by_group
         stats["inst_files"] = sum(1 for n in names if n.startswith("data/institutional/"))
         stats["margin_files"] = sum(1 for n in names if n.startswith("data/margin/"))
         for code, mk in ANCHORS.items():
@@ -115,7 +126,16 @@ def check(zip_path: Path, manifest: dict, raw: pd.DataFrame, published: dict | N
         old = (published.get("zip") or {}).get("price_files")
         if old and stats["price_files"] < old * (1 - SHRINK_TOL):
             errs.append(f"日線檔數縮水：{stats['price_files']} < 已發佈 {old} × {1 - SHRINK_TOL}")
+        pz = published.get("zip") or {}
+        if pz.get("price_files_by_group"):          # 第一次（已發佈沒這欄）不判
+            errs += [f.detail for f in cp.groups_vs_prev("zip 日線", stats["price_files_by_group"], pz["price_files_by_group"],
+                                                         ratio=1 - SHRINK_TOL, min_prev=5, level="block")]
+        for k in ("inst_files", "margin_files"):
+            errs += [f"{k}：{f.detail}" for f in cp.count_vs_prev("zip 檔數", stats[k], pz.get(k), max_drop=0.05, level="block")]
         confirmed = set(manifest.get("rows_confirmed") or [])
+        for k, oldn in (published.get("cday_rows") or {}).items():
+            if k not in (manifest.get("cday_rows") or {}) and k not in confirmed:
+                errs.append(f"完整日分格消失：{k}（已發佈 {oldn} 列）")
         for k, n in (manifest.get("cday_rows") or {}).items():
             if k in confirmed:                      # merge 已向官方重抓確認這天就是這麼多列
                 continue
