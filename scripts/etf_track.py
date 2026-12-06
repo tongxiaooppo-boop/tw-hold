@@ -25,6 +25,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from reference.etf_universe import ETF_SPLITS, ETF_UNIVERSE  # noqa: E402
+from reference.tpe_time import taipei_date  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 ETF_DIR = ROOT / "data" / "etf"
@@ -178,7 +179,7 @@ def _write(prices: pd.DataFrame, events: pd.DataFrame) -> None:
 
 
 def _weekdays(n_days: int) -> list[date]:
-    today = date.today()
+    today = taipei_date()
     return [d for d in (today - timedelta(days=i) for i in range(n_days, -1, -1)) if d.weekday() < 5]
 
 
@@ -225,7 +226,7 @@ def main(argv: list[str] | None = None) -> int:
     pk = ["ticker", "date"]
     if a.cmd == "verify":
         return _verify(a.tsd, [x.strip() for x in a.dates.split(",") if x.strip()])
-    today = date.today()
+    today = taipei_date()
     if a.cmd == "backfill":
         prices = load_tsd_prices(a.tsd)
         ev = upsert(load_tsd_events(a.tsd), split_events(), ek)

@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
+from reference.tpe_time import taipei_now  # noqa: E402
 
 TWSE_URL = "https://openapi.twse.com.tw/v1/opendata/t187ap04_L"
 TPEX_URL = "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap04_O"
@@ -103,7 +104,7 @@ def parse_tpex(rows: list[dict]) -> pd.DataFrame:
 
 def read_tsd(news_dir: Path, since: str) -> pd.DataFrame:
     frames = []
-    for y in range(int(since[:4]), datetime.now().year + 2):
+    for y in range(int(since[:4]), taipei_now().to_pydatetime().year + 2):
         f = Path(news_dir) / f"{y}.csv"
         if not f.exists():
             continue

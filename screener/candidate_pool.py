@@ -20,6 +20,7 @@ import pandas as pd
 
 from reference.regime import classify as regime_classify
 from screener import growth
+from reference.tpe_time import taipei_now  # noqa: E402
 
 # CANSLIM 門檻（PRD §5.2.1）
 EPS_YOY_MIN = 0.25
@@ -283,7 +284,7 @@ def build_candidate_pool(qf: pd.DataFrame, prices_adj: pd.DataFrame,
     回傳空池只代表「這週沒有新的候選可以看」，不代表「你手上的部位有問題」。
     """
     asof_given = asof is not None
-    asof = pd.Timestamp(asof or pd.Timestamp.now()).normalize()
+    asof = pd.Timestamp(asof or taipei_now()).normalize()
     if not market_regime_ok(index_0050, asof):
         return []
     fund = canslim_fundamental(qf, asof)

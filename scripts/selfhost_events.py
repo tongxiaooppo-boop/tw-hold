@@ -43,6 +43,8 @@ import requests
 
 sys.path.insert(0, str(Path(__file__).parent))
 import _retry  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from reference.tpe_time import taipei_date, taipei_now  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SH = ROOT / "data" / "selfhost"
@@ -121,7 +123,7 @@ def _meta_row(source: str, a: str, b: str, j: dict) -> dict:
     tb = (j.get("tables") or [{}])[0] if isinstance(j, dict) and j.get("tables") else {}
     tab = {k: v for k, v in tb.items() if k not in ("data", "fields")}
     n = len(tb.get("data", [])) if tb else (len(j.get("data", [])) if isinstance(j, dict) else 0)
-    return {"fetched_at": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S"), "source": source, "start": a, "end": b,
+    return {"fetched_at": taipei_now().strftime("%Y-%m-%d %H:%M:%S"), "source": source, "start": a, "end": b,
             "n_rows": n, "top": top, "table": tab}
 
 
@@ -378,7 +380,7 @@ def fetch_fm_split() -> pd.DataFrame:
     kindmap = {"面額變更": "par_change", "分割": "split", "反分割": "reverse_split", "": "par_change"}
     out = []
     for ds, src in (("TaiwanStockSplitPrice", "fm_split"), ("TaiwanStockParValueChange", "fm_par")):
-        for r in _fm(ds, start_date="2015-01-01", end_date=date.today().isoformat()):
+        for r in _fm(ds, start_date="2015-01-01", end_date=taipei_date().isoformat()):
             before = r.get("before_price", r.get("before_close"))
             after = r.get("after_price", r.get("after_ref_close"))
             if not before or not after:
@@ -426,7 +428,7 @@ def fetch_fm_reduction(tickers: list[str], max_calls: int | None = None, wait_on
     print(f"減資事件：全體 {len(tickers)} 檔、本輪查 {len(todo)} 檔（從未查過 {sum(t not in done for t in tickers)}）", flush=True)
     stamps: list[float] = []
     calls = 0
-    today = date.today().isoformat()
+    today = taipei_date().isoformat()
     for t in todo:
         now = time.time()
         stamps = [x for x in stamps if now - x < 3600]
@@ -553,13 +555,13 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     SH.mkdir(parents=True, exist_ok=True)
     if a.official:
-        new = fetch_official(a.official, date.today().strftime("%Y-%m-%d"))
+        new = fetch_official(a.official, taipei_date().strftime("%Y-%m-%d"))
         old = pd.read_parquet(OFFICIAL) if OFFICIAL.exists() else pd.DataFrame(columns=COLS)
         pd.concat([old, new]).drop_duplicates(["ticker", "date", "type", "source"], keep="last") \
             .to_parquet(OFFICIAL, index=False)
         print(f"官方除權息：{len(new)} 件已存 {OFFICIAL.name}")
     if a.official_act:
-        new = fetch_official_actions(a.official_act, date.today().strftime("%Y-%m-%d"))
+        new = fetch_official_actions(a.official_act, taipei_date().strftime("%Y-%m-%d"))
         old = pd.read_parquet(OFFICIAL_ACT) if OFFICIAL_ACT.exists() else pd.DataFrame(columns=COLS)
         pd.concat([old, new]).drop_duplicates(["ticker", "date", "type", "source"], keep="last")             .to_parquet(OFFICIAL_ACT, index=False)
         print(f"官方減資／面額：{len(new)} 件已存 {OFFICIAL_ACT.name}")

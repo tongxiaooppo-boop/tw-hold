@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from screener.pricing import _buy_range, price_levels
+from reference.tpe_time import taipei_now  # noqa: E402
 
 FILL_WINDOW = 60            # 除息後幾個交易日內算「填息」
 FILL_RATE_MIN = 0.60       # §7.1
@@ -113,7 +114,7 @@ def add_deposit_verdict(dep: pd.DataFrame, raw_hist: pd.DataFrame | None,
 
     §7.1 門檻**只在資料齊時才擋**（raw 缺 → fill_rate NaN → 不擋，標記在 verdict）。
     """
-    asof = pd.Timestamp(asof or pd.Timestamp.now()).normalize()
+    asof = pd.Timestamp(asof or taipei_now()).normalize()
     d = dep.copy()
     d["reject_reason"] = d["reject_reason"].astype("object")
     tk = d["ticker"].astype(str)

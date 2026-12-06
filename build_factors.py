@@ -35,6 +35,7 @@ from screener.deposit_pricing import add_deposit_verdict
 from screener.gates import GateError, assert_raw_not_adjusted
 from screener.pricing import add_value_verdict, cash_reduction_blocked
 from screener.screen import screen_deposit, screen_value
+from reference.tpe_time import taipei_now  # noqa: E402
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -398,7 +399,7 @@ def screen_all() -> dict:
     from screener.industry import add_industry_headwind, industry_money_flow, industry_rotation
     _asof = (pd.Timestamp(price_hist["date"].max())
              if price_hist is not None and not price_hist.empty
-             else pd.Timestamp.now())
+             else taipei_now())
     val = add_industry_headwind(val, price_hist, ind, _asof)
     dep = add_industry_headwind(dep, price_hist, ind, _asof)
     # 同業比較（只顯示、不進 verdict/value_score，2026-09-15 補——單一 ROE
@@ -501,7 +502,7 @@ def _fmt(df: pd.DataFrame, score: str, cols: list[str]) -> str:
 
 
 def _write_report(dep: pd.DataFrame, val: pd.DataFrame) -> None:
-    asof = pd.Timestamp.now().strftime("%Y-%m-%d")
+    asof = taipei_now().strftime("%Y-%m-%d")
     n_dep = int((dep["passes"] & dep["in_top500"]).sum())
     n_val = int((val["passes"] & val["in_top500"]).sum())
     md = [

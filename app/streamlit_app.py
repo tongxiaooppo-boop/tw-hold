@@ -4181,7 +4181,8 @@ def _freshness_badge_html() -> str:
     from datetime import date
 
     from reference.freshness import check_one, meta_trading_date
-    c = check_one("bundle", meta_trading_date(), date.today())
+    from reference.tpe_time import taipei_date
+    c = check_one("bundle", meta_trading_date(), taipei_date())
     sev = "good" if c["ok"] else "warn"
     label = f"清單資料 {c.get('last_date') or '—'}"
     return f'<span class="thc-pill thc-{sev}">{_esc(label)}</span>'

@@ -47,6 +47,7 @@ REBALANCE_MD_OLD = [(3, 31), (5, 15), (8, 14), (11, 14)]
 SCHEDULE_SWITCH = date(2026, 12, 1)
 #: 金控 13 家（產業別只有「金融保險業」，分不出金控，所以寫死）。新設／合併金控要手動改這裡。
 from reference.corporate_actions import HOLDCO  # noqa: E402  金控名單唯一來源
+from reference.tpe_time import taipei_date  # noqa: E402
 #: 換股日後金控新季財報還沒到齊 → 最多等幾天；滿了照換，缺的金控標「沿用舊季」。
 HOLDCO_WAIT_DAYS = 14
 
@@ -430,7 +431,7 @@ def main() -> int:
     r = screen_all()
     ctx = r["context"]
     asof = date.fromisoformat(ctx["trading_date"]) if ctx.get("trading_date") \
-        else date.today()
+        else taipei_date()
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     has_ind = ctx.get("has_industry", False)
     meta = {

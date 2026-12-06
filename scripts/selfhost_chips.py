@@ -36,6 +36,8 @@ import requests
 
 sys.path.insert(0, str(Path(__file__).parent))     # 讓 `python scripts/x.py` 與測試都找得到同資料夾的 _retry
 import _retry  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from reference.tpe_time import taipei_date  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SH = ROOT / "data" / "selfhost"
@@ -336,7 +338,7 @@ def main(argv=None) -> int:
     ap.add_argument("--markets", choices=["both", "TW", "TWO"], default="both",
                     help="平行回補用：只收單一市場（各寫 inst_<市場>.parquet 等，之後 selfhost_merge.py 合併）")
     a = ap.parse_args(argv)
-    end = datetime.strptime(a.end, "%Y-%m-%d").date() if a.end else date.today()
+    end = datetime.strptime(a.end, "%Y-%m-%d").date() if a.end else taipei_date()
     start = datetime.strptime(a.start, "%Y-%m-%d").date() if a.start else end - timedelta(days=14)
     bad = 0
     for ds in (["inst", "margin"] if a.dataset == "all" else [a.dataset]):

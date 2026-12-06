@@ -23,12 +23,15 @@ from __future__ import annotations
 import csv
 import io
 import json
+import sys
 import urllib.parse
 import urllib.request
 from datetime import date, timedelta
 from pathlib import Path
 
 import pandas as pd
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from reference.tpe_time import taipei_date  # noqa: E402
 
 CSV_URL = "https://www.taifex.com.tw/cht/3/futContractsDateDown"
 API_URL = ("https://openapi.taifex.com.tw/v1/"
@@ -89,7 +92,7 @@ def fetch_api_latest() -> list[dict]:
 
 def main() -> None:
     old = pd.read_parquet(OUT) if OUT.exists() else None
-    today = date.today()
+    today = taipei_date()
     start = today - timedelta(days=REFRESH_DAYS if old is not None else BACKFILL_DAYS)
     # ⚠️ 結束日超過 TAIFEX 最新資料日（例如今天還沒公布／週末）會回錯誤頁而不是空表，
     #    所以從今天起往前退幾天重試（傍晚班可能已有當日資料），第一個有資料的就用（2026-10-03 實測踩到）。

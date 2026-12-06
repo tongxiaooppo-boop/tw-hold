@@ -15,6 +15,7 @@ import math
 import pandas as pd
 
 from reference import corporate_actions as ca
+from reference.tpe_time import taipei_today  # noqa: E402
 
 
 class EventsUnavailable(RuntimeError):
@@ -164,7 +165,7 @@ def common_shares(ticker: str, latest, quarters: pd.DataFrame,
         rows = quarters[quarters.period_end <= latest['period_end']].copy()
         rows.attrs['basic'] = basic
         ratio = exchange_outstanding_ratio(ticker, rows, exch,
-                    pd.Timestamp.today().normalize() if upto is None else upto)
+                    taipei_today() if upto is None else upto)
         if ratio is not None and .5 <= ratio <= .97:
             return float(base * ratio), 'treasury'
         return float(base), src

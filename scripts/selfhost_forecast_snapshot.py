@@ -23,6 +23,8 @@ from pathlib import Path
 
 import pandas as pd
 import requests
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from reference.tpe_time import taipei_date  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "data" / "selfhost" / "forecast_twt48u.jsonl"
@@ -119,7 +121,7 @@ def main(argv=None) -> int:
     recs = load()
     if not a.summary:
         src, rows = fetch()
-        rec = {"_fetched": date.today().isoformat(), "source": src, "rows": rows}
+        rec = {"_fetched": taipei_date().isoformat(), "source": src, "rows": rows}
         n0 = len(recs)
         recs = [r for r in recs if r["_fetched"] != rec["_fetched"]] + [rec]
         assert len(recs) >= n0, "累積檔不得變少"

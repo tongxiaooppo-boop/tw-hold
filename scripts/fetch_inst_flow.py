@@ -34,6 +34,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from reference import completeness as cp  # noqa: E402
+from reference.tpe_time import taipei_date  # noqa: E402
 
 URL = "https://www.twse.com.tw/rwd/zh/fund/BFI82U?response=json&type=day&dayDate={d}"
 OUT = Path(__file__).resolve().parents[1] / "data" / "reference" / "inst_flow.parquet"
@@ -124,7 +125,7 @@ def main(argv: list[str] | None = None) -> None:
         days = args.days
     old = pd.read_parquet(OUT) if OUT.exists() else None
     have = set(pd.to_datetime(old["date"]).dt.date) if old is not None else set()
-    want = plan_days(have, date.today(), old is not None, days)
+    want = plan_days(have, taipei_date(), old is not None, days)
     recs, fails = [], 0
     bad: list[tuple[date, str]] = []
     for d in want:

@@ -35,6 +35,8 @@ import requests
 
 sys.path.insert(0, str(Path(__file__).parent))
 import _retry  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from reference.tpe_time import taipei_date  # noqa: E402
 
 TWSE = "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date={d}&type=ALLBUT0999&response=json"
 TPEX = "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date={d}&response=json"
@@ -240,7 +242,7 @@ def main(argv=None) -> int:
     ap.add_argument("--market", choices=["both", "TW", "TWO"], default="both",
                     help="平行回補用：只收單一市場，輸出到 raw_prices_<市場>.parquet（之後用 selfhost_merge.py 合併）")
     a = ap.parse_args(argv)
-    end = datetime.strptime(a.end, "%Y-%m-%d").date() if a.end else date.today()
+    end = datetime.strptime(a.end, "%Y-%m-%d").date() if a.end else taipei_date()
     start = datetime.strptime(a.start, "%Y-%m-%d").date() if a.start else end - timedelta(days=REFRESH_DAYS)
 
     global OUT

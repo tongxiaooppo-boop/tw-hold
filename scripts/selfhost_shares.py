@@ -49,6 +49,8 @@ import requests
 
 sys.path.insert(0, str(Path(__file__).parent))
 import _retry  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from reference.tpe_time import taipei_date  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "data" / "selfhost" / "shares.parquet"
@@ -282,7 +284,7 @@ def main(argv=None) -> int:
         write(result, OUT)
         print(f"新增列數：{len(result) - len(old)}；總列數：{len(result)}")
         return 0
-    today = date.today()
+    today = taipei_date()
     start = args.start or (pd.Timestamp(today) - pd.Timedelta(days=REFRESH_DAYS)).date()
     end = args.end or today
     done = set(old.loc[old.src == SRC_OFFICIAL, "date"].dt.date)

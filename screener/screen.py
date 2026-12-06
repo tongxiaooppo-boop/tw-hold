@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+from reference.tpe_time import taipei_now  # noqa: E402
 
 #: 結構性高槓桿產業——資產負債表本來就 ~90% 是負債（銀行的存款、保險的準備金）。
 #: 這些產業的負債比門檻用「產業中位數 × 1.1」，不套固定 0.75（PRD §7.1）。
@@ -99,7 +100,7 @@ def screen_deposit(qf: pd.DataFrame, divf: pd.DataFrame,
     market_cap: `ticker → 市值`（來自 universe，已算好）——金融股資產負債表沒有
     `capital_stock`，市值只能靠這個。沒給 → 退回 fallback_shares×收盤，沒有就留空。
     """
-    asof = pd.Timestamp(asof or pd.Timestamp.now()).normalize()
+    asof = pd.Timestamp(asof or taipei_now()).normalize()
     d = _latest_per_ticker(qf, asof).merge(divf, on="ticker", how="left")
     d = d.set_index("ticker")
 
@@ -189,7 +190,7 @@ def screen_value(qf: pd.DataFrame, prices: pd.DataFrame | None = None,
     `F-Score < 6` 這種看起來像「考過但沒過」、其實根本沒被公平考過的假理由
     （2026-09-15 修，見 `f_score_partial` 同一輪查證）。沒給 → 一律不特別處理，
     照舊只用 F-Score 判斷。"""
-    asof = pd.Timestamp(asof or pd.Timestamp.now()).normalize()
+    asof = pd.Timestamp(asof or taipei_now()).normalize()
     d = _latest_per_ticker(qf, asof).set_index("ticker")
     ind = industry.reindex(d.index) if industry is not None else None
 

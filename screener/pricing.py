@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+from reference.tpe_time import taipei_now  # noqa: E402
 
 PE_YEARS = 5
 CYCLICAL_PEAK_RATIO = 1.5
@@ -107,7 +108,7 @@ def cash_reduction_blocked(q: pd.DataFrame, asof: pd.Timestamp | None = None,
     不因事件表壞掉整批變資料不足（估值卡那邊另有 stop）。
     """
     from reference import share_basis as sb
-    asof = pd.Timestamp(asof or pd.Timestamp.now()).normalize()
+    asof = pd.Timestamp(asof or taipei_now()).normalize()
     qq = q[["ticker", "period_end", "eps"]].copy()
     qq["period_end"] = pd.to_datetime(qq["period_end"])
     last_eps = (qq[np.isfinite(pd.to_numeric(qq["eps"], errors="coerce"))]
@@ -141,7 +142,7 @@ def add_value_verdict(val: pd.DataFrame, per_hist: pd.DataFrame | None,
     `share_blocked`（`cash_reduction_blocked` 的結果）內的股票：便宜門檻／估值上緣／空間
     清成 NaN、verdict＝CASH_REDUCTION_VERDICT（與估值卡「不給價」一致）。
     """
-    asof = pd.Timestamp(asof or pd.Timestamp.now()).normalize()
+    asof = pd.Timestamp(asof or taipei_now()).normalize()
     d = val.copy()
     tk = d["ticker"].astype(str)
 

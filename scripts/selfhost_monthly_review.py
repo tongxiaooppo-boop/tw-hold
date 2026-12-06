@@ -22,6 +22,8 @@ from datetime import date
 from pathlib import Path
 
 import pandas as pd
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from reference.tpe_time import taipei_date, taipei_now  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SH = ROOT / "data" / "selfhost"
@@ -35,7 +37,7 @@ def month_range(month: str) -> tuple[pd.Timestamp, pd.Timestamp]:
 
 
 def prev_month(today: date | None = None) -> str:
-    t = pd.Timestamp(today or date.today())
+    t = pd.Timestamp(today or taipei_date())
     return (t.replace(day=1) - pd.Timedelta(days=1)).strftime("%Y-%m")
 
 
@@ -78,7 +80,7 @@ def main(argv=None) -> int:
     raw["date"] = pd.to_datetime(raw["date"])
     ca = pd.read_parquet(SH / "corp_actions.parquet")
     ca["date"] = pd.to_datetime(ca["date"])
-    L = [f"# 自建上游月檢查：{month}", "", f"> 產生：{pd.Timestamp.now():%Y-%m-%d %H:%M}；資料最後一個實價日 {raw['date'].max().date()}。",
+    L = [f"# 自建上游月檢查：{month}", "", f"> 產生：{taipei_now():%Y-%m-%d %H:%M}；資料最後一個實價日 {raw['date'].max().date()}。",
          "> 分工：程式先對帳（下面 1、2）；**只有 3 的 flag 才需要 AI 上網查**。AI 只查「發生了什麼事」並附出處，不判斷我們資料對不對。", ""]
     L += ["## 1. 完整性", *completeness(raw, d0, d1), ""]
 

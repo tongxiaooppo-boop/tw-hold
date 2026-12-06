@@ -35,6 +35,7 @@ from screener import classify as cl  # noqa: E402
 from screener import quarterly_prep as qp  # noqa: E402
 from screener import rev_index as ri  # noqa: E402
 from screener import rev_momentum as rm  # noqa: E402
+from reference.tpe_time import taipei_now  # noqa: E402
 
 OUT_JSON = REPO / "data" / "derived" / "stock_class.json"
 OUT_HISTORY = REPO / "data" / "derived" / "class_history.parquet"
@@ -402,7 +403,7 @@ def main(argv: list[str] | None = None) -> int:
     qn = quarterly.assign(ticker=quarterly["ticker"].map(_t), period_end=pd.to_datetime(quarterly["period_end"]))
     valid_count = len(_valid_tickers(qn, asof, _financial_set(universe)) & {_t(x) for x in universe["ticker"]})
     payload = {"asof": asof.date().isoformat(), "rule_version": cl.RULE_VERSION, "valid_count": valid_count,
-               "generated_at": _dt.datetime.now().isoformat(timespec="seconds"),
+               "generated_at": taipei_now().to_pydatetime().isoformat(timespec="seconds"),
                "count": len(stocks), "stocks": stocks,
                "coverage_mktcap_k": _floor_hundred(coverage_mktcap_k(universe, {s["ticker"] for s in stocks}))}
     out_path.parent.mkdir(parents=True, exist_ok=True)

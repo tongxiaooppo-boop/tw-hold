@@ -29,6 +29,7 @@ import urllib.error
 import urllib.request
 from datetime import date, datetime, timezone
 from pathlib import Path
+from reference.tpe_time import taipei_date  # noqa: E402
 
 REPO = Path(__file__).resolve().parent
 UPSTREAM = REPO / "data" / "upstream"
@@ -242,7 +243,7 @@ def fetch(check_only: bool = False) -> dict:
     stale = None
     if td:
         try:
-            days = (date.today() - datetime.fromisoformat(td).date()).days
+            days = (taipei_date() - datetime.fromisoformat(td).date()).days
             stale = days
             if days > 5:
                 warnings.append(f"G3: bundle trading_date {td} 距今 {days} 天（可能上游斷了）")

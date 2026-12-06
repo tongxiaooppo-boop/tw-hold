@@ -16,11 +16,13 @@ import sys
 import time
 from datetime import date
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from reference.tpe_time import taipei_date  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 LOG = ROOT / "data" / "selfhost" / "backfill.log"
 PY = sys.executable
-TODAY = date.today().isoformat()
+TODAY = taipei_date().isoformat()
 
 # 平行回補：TWSE、TPEx 是不同主機、限流分開，各跑一條線（互不拖累；同一主機內仍保持 ~2 秒間隔）。
 # 每條線依序：實價 → 近兩年法人融資券 → 2015–2023 法人融資券。完成後跑 selfhost_merge.py。

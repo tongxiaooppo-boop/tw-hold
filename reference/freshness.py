@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 from datetime import date, timedelta
 from pathlib import Path
+from reference.tpe_time import taipei_date  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 SLACK_DAYS = 2  # 連假／國定假日的緩衝天數，不查行事曆，用寬容度換簡單
@@ -96,7 +97,7 @@ def _parquet_last_date(p: Path) -> date | None:
 
 
 def run(today: date | None = None) -> dict:
-    today = today or date.today()
+    today = today or taipei_date()
     ref = REPO / "data" / "reference"
     checks = [
         check_one("三清單／個股查詢（bundle trading_date）", meta_trading_date(), today),

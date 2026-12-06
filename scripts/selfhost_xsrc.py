@@ -30,6 +30,8 @@ from pathlib import Path
 
 import pandas as pd
 import requests
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from reference.tpe_time import taipei_date  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SH = ROOT / "data" / "selfhost"
@@ -154,7 +156,7 @@ def lane_finmind(datasets: list[str], limit: int | None) -> None:
             d = _fm_norm(ds, data, t)
             if len(d):
                 rows.append(d)
-            state[t] = date.today().isoformat()
+            state[t] = taipei_date().isoformat()
             n += 1
             if n % 50 == 0:
                 _save(name, rows, state)
@@ -206,7 +208,7 @@ def lane_yahoo(limit: int | None) -> None:
                               "close": h["Close"], "adj_close": h.get("Adj Close"), "volume": h["Volume"],
                               "dividends": h.get("Dividends", 0.0), "splits": h.get("Stock Splits", 0.0)})
             rows.append(d[d["date"] >= START])
-        state[t] = date.today().isoformat()          # 查過（含查無，如已下市 Yahoo 無資料）都記，避免每輪重打
+        state[t] = taipei_date().isoformat()          # 查過（含查無，如已下市 Yahoo 無資料）都記，避免每輪重打
         n += 1
         if n % 50 == 0:
             _save("yahoo", rows, state)
