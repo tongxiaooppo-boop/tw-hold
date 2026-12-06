@@ -167,3 +167,48 @@ def test_補位未分類不算有產業別_來源全斷時閘門仍要擋(tmp_pa
     errs, stats = zg.check(p, MAN, RAW, None)
     assert stats["stock_list_sector"] == 0
     assert any("產業別" in e for e in errs) and any("補位" in e for e in errs)
+
+
+def _zip_with_prices(path, n_tw_etf=0, n_tw=6, n_inst=3):
+    """在標準 zip 之外加日線／法人檔，讓分格與檔數可控。"""
+    _zip(path)
+    with zipfile.ZipFile(path, "a") as z:
+        for i in range(n_tw_etf):
+            z.writestr(f"data/00{900 + i}.TW.csv", "Date,Close\n2026-10-07,1\n")
+        for i in range(n_tw):
+            z.writestr(f"data/{3000 + i}.TW.csv", "Date,Close\n2026-10-07,1\n")
+        for i in range(n_inst):
+            z.writestr(f"data/institutional/x{i}_inst.csv", "ticker,date,total_net\nx,2026-10-07,1\n")
+
+
+def test_zip_group_etf_missing_blocks(tmp_path):
+    p = tmp_path / "a.zip"
+    _zip_with_prices(p, n_tw_etf=0)
+    pub = {"complete_day": "2026-10-06", "zip": {"price_files_by_group": {"TW／ETF": 10, "TW／股票": 8}}}
+    errs, stats = zg.check(p, MAN, RAW, pub)
+    assert any("TW／ETF" in e for e in errs)
+    assert stats["price_files_by_group"].get("TW／ETF", 0) == 1   # 基底 zip 的錨點 0050 本身是 ETF
+
+
+def test_zip_group_first_time_no_judge(tmp_path):
+    p = tmp_path / "a.zip"
+    _zip_with_prices(p)
+    errs, stats = zg.check(p, MAN, RAW, {"complete_day": "2026-10-06", "zip": {"price_files": 3}})
+    assert not any("日線" in e and "TW／" in e for e in errs)
+    assert "price_files_by_group" in stats and stats["price_files_by_group"]["TW／股票"] == 7
+
+
+def test_zip_inst_files_drop_blocks(tmp_path):
+    p = tmp_path / "a.zip"
+    _zip(p)
+    errs, stats = zg.check(p, MAN, RAW, {"complete_day": "2026-10-06", "zip": {"inst_files": 100}})
+    assert stats["inst_files"] == 3 and any("inst_files" in e for e in errs)
+
+
+def test_zip_cday_key_vanished_blocks(tmp_path):
+    p = tmp_path / "a.zip"
+    _zip(p)
+    man = {**MAN, "cday_rows": {"raw_prices.TW": 1000}}
+    pub = {"complete_day": "2026-10-06", "cday_rows": {"raw_prices.TW": 1000, "margin.TWO": 700}}
+    errs, _ = zg.check(p, man, RAW, pub)
+    assert any("margin.TWO" in e and "分格消失" in e for e in errs)
