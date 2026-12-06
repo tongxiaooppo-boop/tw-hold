@@ -77,7 +77,7 @@ class FakeGh:
             out.append({"id": 2, "name": "a.parquet", "size": self.remote_tmp_size})
         return out
 
-    def __call__(self, cmd, capture_output=True, text=True):
+    def __call__(self, cmd, capture_output=True, text=True, **kw):
         self.cmds.append(cmd)
         R = lambda rc=0, out="", err="": SimpleNamespace(returncode=rc, stdout=out, stderr=err)  # noqa: E731
         if cmd[1:3] == ["release", "upload"]:
