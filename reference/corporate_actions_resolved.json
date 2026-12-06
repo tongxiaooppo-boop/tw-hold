@@ -19534,6 +19534,13 @@
 "m": 0.35014,
 "pf": 0.35014,
 "src": "twse_red"
+},
+{
+"date": "2024-11-19",
+"type": "cap_reduction",
+"m": null,
+"pf": 0.2,
+"src": "manual"
 }
 ],
 "8103": [
