@@ -89,3 +89,17 @@ def test_公開repo不另存私有資料():
         if ("vars.DATA_REPO" in t or "refdata_sync.py" in t) and "upload-artifact" in t and f.name not in PUBLIC_ARTIFACT_OK:
             bad.append(f.name)
     assert not bad, f"公開 repo 的 artifact 會外流私有資料：{bad}"
+
+
+def test_事件閘門擋發佈():
+    steps = _load("selfhost_datapack.yml")["jobs"]
+    steps = next(iter(steps.values()))["steps"]
+    gi = next(i for i, s in enumerate(steps) if "selfhost_event_gaps.py" in s.get("run", ""))
+    pi = next(i for i, s in enumerate(steps) if "發佈" in s.get("name", "") and i > gi)
+    gate = steps[gi]
+    assert "--block" in gate["run"]
+    assert "continue-on-error" not in gate
+    for s in steps[gi:pi + 1]:
+        assert "always()" not in str(s.get("if", "")), f"{s.get('name')} 的 if 含 always()，閘門紅了仍會跑"
+    stall = next(s for s in steps if "停滯紅燈" in s.get("name", ""))
+    assert "always()" in stall["if"]

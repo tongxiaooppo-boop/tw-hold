@@ -125,10 +125,11 @@ jobs:
         if: steps.stamp.outputs.skip == 'false' && steps.same.outputs.skip == 'false'
         run: python scripts/selfhost_adjust.py --in-dir "$M"
 
-      - name: 漏記事件偵測（只警告）
+      # 為什麼擋：還原因子是連乘，一筆假事件（漏記、錯日、錯價）會污染整條還原序列，所以未結案就不發佈。
+      # 怎麼解：逐筆核實後加進 reference/event_gap_ignore.csv（附理由）或補 manual_events，重跑 workflow。
+      - name: 事件未結案閘門（漏記／除權息接縫／疑似錯日，有就擋發佈）
         if: steps.stamp.outputs.skip == 'false' && steps.same.outputs.skip == 'false'
-        continue-on-error: true
-        run: python scripts/selfhost_event_gaps.py --in-dir "$M"
+        run: python scripts/selfhost_event_gaps.py --in-dir "$M" --block
 
       - name: 名稱／產業別（tw-swing bundle 的 universe；拿不到只是名稱留空）
         if: steps.stamp.outputs.skip == 'false' && steps.same.outputs.skip == 'false'
