@@ -58,16 +58,26 @@ def main() -> int:
     ap.add_argument("--lane", choices=list(LANES), help="平行回補：只跑單一主機的線（twse／tpex）")
     a = ap.parse_args()
     steps = LANES[a.lane] if a.lane else STEPS
+    ran, failed = 0, []
     for name, cmd in steps.items():
         if a.only and name != a.only:
             continue
+        ran += 1
         log(f"開始 {name}：{' '.join(cmd[1:])}")
         t0 = time.time()
         with open(LOG, "a", encoding="utf-8") as f:
             rc = subprocess.run(cmd, cwd=ROOT, stdout=f, stderr=subprocess.STDOUT,
                                 env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8"}).returncode
         log(f"結束 {name}：exit {rc}，{int(time.time() - t0)} 秒")
+        if rc != 0:
+            failed.append(f"{name}(exit {rc})")
+    if ran == 0:
+        log("沒有任何步驟符合 --only／--lane")
+        return 2
     log("全部步驟結束")
+    if failed:
+        log("失敗步驟：" + "、".join(failed))
+        return 1
     return 0
 
 
