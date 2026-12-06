@@ -688,21 +688,19 @@ def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | Non
         in_dropped = code in json.dumps(dropped, ensure_ascii=False) if dropped is not None else None
         res["short_scan"] = {"asof": m.get("asof"), "scanned": m.get("scanned"), "passed": m.get("passed"), "tracking_since": m.get("tracking_since"),
                              "in_list": row is not None, "in_dropped_today": in_dropped, "row": clean(row) if row else None}
-        rw = j("revenue_watch.json")
-        per_rows = []
-        for p_ in rw.get("periods", []):
-            rows = p_.get("rows", [])
-            srt = sorted([x for x in rows if x.get("yoy") is not None], key=lambda x: -x["yoy"])
-            idx = next((i for i, x in enumerate(srt) if str(x.get("code")) == code), None)
-            per_rows.append({"month": p_.get("month"), "pub_month": p_.get("pub_month"), "n_published": p_.get("n_published"), "in_list": idx is not None,
-                             "rank_by_yoy": None if idx is None else idx + 1, "row": clean(srt[idx]) if idx is not None else None})
-        res["revenue_watch"] = {"built_at": rw.get("built_at"), "price_date": rw.get("price_date"), "note": "名單是否含該股、依 yoy 由高到低的名次（名單內自行排序）", "periods": per_rows}
         vr = j("value_rank.json")
         found = None
         for gname, rows in (vr.get("groups") or {}).items():
             for i, x in enumerate(rows):
                 if str(x.get("ticker")) == code:
                     found = {"group": gname, "rank_in_group": i + 1, "group_n": len(rows), "row": clean(x)}
+        # 月營收成長排行：2026-11-20 起併入估值排行第二表（value_rank.json 的 growth）；舊 revenue_watch.json 已停更
+        g_ = vr.get("growth") or {}
+        g_row = next((x for x in g_.get("rows", []) if str(x.get("ticker")) == code), None)
+        res["revenue_growth"] = {"asof": vr.get("asof"), "month": g_.get("month"), "published": g_.get("published"), "total": g_.get("total"),
+                                 "provisional": g_.get("provisional"), "top_n": g_.get("top_n"), "in_list": g_row is not None,
+                                 "rank": g_row.get("rank") if g_row else None, "row": clean(g_row) if g_row else None,
+                                 "note": "估值排行頁的月營收成長榜（單月年增排序、前 top_n）；provisional=true 表示該月公布未達九成、暫排"}
         res["value_rank"] = {"asof": vr.get("asof"), "universe_n": vr.get("universe_n"), "carded_n": vr.get("carded_n"), "in_list": found is not None, "found": found}
         a = j("active_etf_flags.json")
         m = a.get("_meta", {})
@@ -1193,7 +1191,7 @@ def build_brief(files: dict[str, bytes]) -> str:
                 hit.append(f"{lab}（候補）")
         if ls["short_scan"]["in_list"]:
             hit.append("短線掃描")
-        if any(p["in_list"] for p in ls["revenue_watch"]["periods"]):
+        if ls["revenue_growth"]["in_list"]:
             hit.append("月營收成長")
         if ls["value_rank"]["in_list"]:
             hit.append("估值排行")
