@@ -37,6 +37,28 @@ STOP_PLAIN = {
     "推不出股數": ("每股盈餘太接近零", "最新一季每股盈虧不到 0.05 元或資料缺漏，無法反推股數來算每股盈餘。"),
     "非有限值": ("計算沒有有效結果", "計算過程出現無效數值，沒有得到可用的每股盈餘。"),
 }
+NONOP_LABEL = "業外占稅前"
+NO_GROSS_SHORT = "報表無毛利科目"
+NO_GROSS_PLAIN = "財報只列收入與費用總額，沒有毛利、營業利益科目（多為控股或多角化集團），毛利率、業外占比與月營收試算都算不出。"
+BASIS_SRC = {"capital": "{q} 財報股本", "treasury": "{q} 股本扣庫藏股", "reverse": "{q} 淨利÷EPS 反推",
+             "official": "官方發行股數 {md}", "listed": "上市股數 {md}"}
+
+
+_MONTH_Q = {"01": 1, "02": 1, "03": 1, "04": 2, "05": 2, "06": 2, "07": 3, "08": 3, "09": 3, "10": 4, "11": 4, "12": 4}
+
+
+def basis_text(b: Optional[dict]) -> Optional[str]:
+    """bvps_basis → "2026Q3 財報股本"／"官方發行股數 12/06"；q＝date 轉 "YYYYQn"，md＝"MM/DD"。
+    b None、src 不在表 → None；date None → 去掉日期部分（"官方發行股數"）。"""
+    if not b or b.get("src") not in BASIS_SRC:
+        return None
+    tpl, date = BASIS_SRC[b["src"]], b.get("date")
+    if not date:
+        return tpl.replace("{q}", "").replace("{md}", "").strip()
+    q = f"{date[:4]}Q{_MONTH_Q.get(date[5:7], '')}"
+    return tpl.format(q=q, md=f"{date[5:7]}/{date[8:10]}")
+
+
 FINANCIAL_PLAIN = "金融業的營收與獲利算法不同，不用月營收試算；三價改用股價淨值比。"
 
 
@@ -241,8 +263,11 @@ def card_view(card: dict, label: str, meta: Optional[dict]) -> CardView:
             parts.append(f"反推 EPS 門檻 {pins['反推 EPS 門檻']} 元")
         if parts:
             extra.append("｜".join(parts))
+    btext = basis_text(card.get("bvps_basis"))
     if tier == "C" and card.get("c_tier"):
-        extra.append(card["c_tier"]["text"])
+        extra.append(card["c_tier"]["text"] + (f"（股數：{btext}）" if btext else ""))
+    if base_text and card.get("route") == "PB" and btext:
+        base_text += f"（股數：{btext}）"
     buy = None
     if card.get("buy_range"):
         br = card["buy_range"]
@@ -279,6 +304,15 @@ def card_view(card: dict, label: str, meta: Optional[dict]) -> CardView:
         else:
             sub = "試算停用：" + _no_suffix(disabled) if disabled else "財報延遲" if fwd.get("status") == "report_late" else fwd.get("reason") or "新季營收未出"
             kv.append(("前瞻 4 季 EPS", sub, "—"))
+        if card.get("type") != "financial":
+            nf = card.get("nonop_flag")
+            if card.get("no_gross"):
+                kv.append((NONOP_LABEL, NO_GROSS_SHORT, "—"))
+            elif nf:
+                sub = f"最新季 {nf['q']}"
+                if nf.get("high_q"):
+                    sub += f"；⚠ {'、'.join(nf['high_q'])} ≥30%，EPS 可能來自業外"
+                kv.append((NONOP_LABEL, sub, fmt_pct(nf["share"], False)))
         years_table = years_note = years_table_raw = years_note_raw = None
         ey = card.get("eps_years")   # 舊卡沒有這欄 → 不顯示（app 部署可能比資料快）
         if ey and ey.get("years"):
@@ -348,6 +382,11 @@ def detail_tables(card: dict) -> list[VTable]:
         if status:
             text = "正常" if status["level"] == "ok" else "；".join(f"{i['name']}：{i['why']}" for i in status.get("items", [])) or "尚未檢查"
             rows.append(("可信度", f"{name}：{text}"))
+    btext = basis_text(card.get("bvps_basis"))
+    if btext:
+        rows.append(("股數基準", btext))
+    if card.get("no_gross"):
+        rows.append(("報表格式", NO_GROSS_SHORT + "：" + NO_GROSS_PLAIN))
     stats = card.get("prices") if tier == "A" else card.get("b_tier") if tier == "B" else None
     if stats:
         for key, name in (("n_valid", "有效月數"), ("n_loss", "虧損月數"), ("window", "倍數期間")):

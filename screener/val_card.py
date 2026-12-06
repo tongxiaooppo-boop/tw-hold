@@ -63,6 +63,7 @@ position：A 層 multiples.classify_position 同規則（price < cheap → cheap
   P4 新增：nonop_hist(list，nonop_rows)、nonop_median(float|None，eps_windows.nonop_median)、fwd_note(str|None，fwd_note())、
   revision["last_event"]（rev_hist 最後一列 event，無 → None）、buy_range 多 where／gap（buy_where()）
   2026-11-21 新增：eps_years（dict|None，見 eps_years()：近 5 個完整年度 EPS 與平均，只顯示、不進任何價格計算）
+  2026-12-06 新增：nonop_flag、no_gross、bvps_basis
 prices／fwd_prices dict：{cheap, fair, dear, base, base_name, metric("pe"|"pe_fwd"|"pb"), mults(tuple 截斷後),
   raw_mults(tuple), capped(bool), cap(float|None), n_valid, n_loss, window("YYYY-MM～YYYY-MM")}
 """
@@ -213,6 +214,57 @@ def nonop_rows(q: pd.DataFrame, financial: bool = False) -> list[dict]:
     return rows
 
 
+NONOP_HIGH = 0.30          # |業外÷稅前| ≥ 這個 → 示警（與 app/stock_pack.py brief 同門檻）
+NONOP_LOOKBACK = 4         # 示警看最近幾季
+NO_GROSS_MIN_Q = 4         # 判定「報表無毛利科目」至少要幾季有營收
+
+
+def nonop_flag(rows: list[dict]) -> dict | None:
+    """rows＝nonop_rows() 輸出（舊→新）。取最後 NONOP_LOOKBACK 列，有效列＝pretax 非 None 且 > 0、share 非 None。
+    沒有有效列 → None。回傳 {"q": 最後一個有效列的 q, "share": 該列 share,
+    "high_q": [有效列中 abs(share) >= NONOP_HIGH 的 q，舊→新]}。"""
+    valid = [r for r in (rows or [])[-NONOP_LOOKBACK:]
+             if r.get("pretax") is not None and r["pretax"] > 0 and r.get("share") is not None]
+    if not valid:
+        return None
+    return dict(q=valid[-1]["q"], share=valid[-1]["share"],
+                high_q=[r["q"] for r in valid if abs(r["share"]) >= NONOP_HIGH])
+
+
+def no_gross_item(q: pd.DataFrame, financial: bool) -> bool:
+    """financial → False。用 _quarters(q)，取 revenue 有值的最近 8 季；少於 NO_GROSS_MIN_Q 季 → False；
+    這些季 gross_profit 全部 NaN → True，否則 False。"""
+    if financial:
+        return False
+    d = _quarters(q)
+    d = d[d["revenue"].notna()].tail(8)
+    if len(d) < NO_GROSS_MIN_Q:
+        return False
+    return bool(d["gross_profit"].isna().all())
+
+
+def bvps_basis(q: pd.DataFrame, ticker: str = "", basic: dict | None = None, *, exch=None, upto=None) -> dict | None:
+    """跟 bvps_live 同一套挑 latest（最新 equity_parent > 0 的季）與 sb.common_shares(..., live=True, eps_min=EPS_MIN, exch=exch, upto=upto)。
+    沒有 latest 或 shares 為 None → None。
+    回傳 {"src": src, "date": "YYYY-MM-DD"}：src 為 capital／treasury／reverse → latest period_end；
+    official／listed → (basic or {}).get("asof")，缺或 NaT → date None。"""
+    q = _quarters(q)
+    eq = q[np.isfinite(q["equity_parent"]) & (q["equity_parent"] > 0)]
+    if eq.empty:
+        return None
+    latest = eq.iloc[-1]
+    shares, src = sb.common_shares(ticker, latest, q, basic, live=True, eps_min=EPS_MIN, exch=exch, upto=upto)
+    if shares is None:
+        return None
+    if src in ("official", "listed"):
+        asof = (basic or {}).get("asof")
+        stamp = pd.Timestamp(asof) if asof is not None and not pd.isna(asof) else None
+        date = stamp.strftime("%Y-%m-%d") if stamp is not None and not pd.isna(stamp) else None
+    else:
+        date = pd.Timestamp(latest["period_end"]).strftime("%Y-%m-%d")
+    return dict(src=src, date=date)
+
+
 def buy_where(buy: dict | None, price: float | None) -> dict | None:
     """P4_spec §1：buy 為 None → None；回傳 buy 的複本加 where（"below"／"in"／"above"／None）與 gap
     （above：price÷high−1；below：price÷low−1；其餘 None）。"""
@@ -253,7 +305,9 @@ def build_card(qf: pd.DataFrame | None, rev: pd.DataFrame | None, px: pd.DataFra
                   c_tier=None, roe=None, eps_3y_avg=None, price_note=None, quality=quality(q), status=dt.summarize([]),
                   notes=[], version=CARD_VERSION, nonop_hist=nonop_rows(q, financial) if len(q) >= 4 else [],
                   nonop_median=ew.nonop_median(actual.to_dict("records")) if len(q) >= 4 else None, fwd_note=None,
-                  eps_years=eps_years(q, asof, cls_data.get("ticker")))
+                  eps_years=eps_years(q, asof, cls_data.get("ticker")),
+                  nonop_flag=nonop_flag(nonop_rows(q, financial)) if cls is not None and not financial and len(q) >= 4 else None,
+                  no_gross=no_gross_item(q, financial) if cls is not None else False, bvps_basis=None)
     if cls is None:
         result["reason"] = "這檔不在分類母體（上市櫃且財報 ≥12 季），不做估值"
         result["price_note"] = price_note(result)
@@ -287,6 +341,7 @@ def build_card(qf: pd.DataFrame | None, rev: pd.DataFrame | None, px: pd.DataFra
         result["route"] = "PB"
         valid, pb_stats = tier_a(mh, "pb", "pb", asof, None)
         bvps = bvps_live(q, str((cls or {}).get("ticker") or ""), basic, exch=exch, upto=asof)
+        result["bvps_basis"] = bvps_basis(q, str((cls or {}).get("ticker") or ""), basic, exch=exch, upto=asof)
         if not valid:
             result["reason"] = PB_NO_HIST
         elif bvps is None:
@@ -302,6 +357,7 @@ def build_card(qf: pd.DataFrame | None, rev: pd.DataFrame | None, px: pd.DataFra
     elif ttm.eps < EPS_MIN:      # P3：微利跟虧損一樣不用獲利估價（PE 會上千）
         result["tier"], result["route"] = "C", "PE"
         result["c_tier"] = c_tier(price, bvps_live(q, str((cls or {}).get("ticker") or ""), basic, exch=exch, upto=asof), mh, asof)
+        result["bvps_basis"] = bvps_basis(q, str((cls or {}).get("ticker") or ""), basic, exch=exch, upto=asof)
         if ttm.eps > 0:
             result["c_tier"]["text"] = C_TEXT_THIN
     elif typ not in PE_KIND:

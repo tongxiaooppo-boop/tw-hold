@@ -84,7 +84,8 @@ FIELDS = {"ok", "tier", "route", "reason", "price", "px_date", "ticker", "type",
           "why", "class_asof", "eps", "growth", "prices", "position", "fwd_prices", "buy_range", "revision",
           "b_tier", "c_tier", "roe", "eps_3y_avg", "price_note", "quality", "status", "notes", "version",
           "nonop_hist", "nonop_median", "fwd_note",  # P4 新增
-          "eps_years"}  # 2026-11-21 近 5 年 EPS
+          "eps_years",  # 2026-11-21 近 5 年 EPS
+          "nonop_flag", "no_gross", "bvps_basis"}  # 2026-12-06 C-D1/D4/D5
 
 
 # ── 回傳結構 ─────────────────────────────────────────────

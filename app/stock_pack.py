@@ -1016,10 +1016,20 @@ def build_brief(files: dict[str, bytes]) -> str:
 
     def last_qf():
         return qf.sort_values("period_end").iloc[-1]
+    no_gross = False
+    if not is_fin and qf is not None:
+        try:
+            from screener import val_card as _vc
+            no_gross = _vc.no_gross_item(qf, False)
+        except Exception:
+            no_gross = False
     if is_fin:
         L.append("毛利率與自由現金流：金融業不適用")
     else:
-        L.append(row("毛利率", lambda: f"{num(last_qf()['gross_margin']) * 100:.1f}%（{last_qf()['period_end']}）", "qf.csv"))
+        if no_gross:
+            L.append(row("毛利率", lambda: "報表無毛利科目", "qf.csv"))
+        else:
+            L.append(row("毛利率", lambda: f"{num(last_qf()['gross_margin']) * 100:.1f}%（{last_qf()['period_end']}）", "qf.csv"))
     L.append(row("營益率", lambda: f"{num(last_qf()['ttm_op_income']) / num(last_qf()['ttm_revenue']) * 100:.1f}%（近四季營益／營收）", "qf.csv"))
     L.append(row("ROE", lambda: f"{num(last_qf()['roe']) * 100:.1f}%", "qf.csv"))
 
@@ -1057,6 +1067,8 @@ def build_brief(files: dict[str, bytes]) -> str:
     def nonop():
         if is_fin:
             return "不適用（金融業）"
+        if no_gross:
+            return "報表無毛利科目（沒有營業利益，算不出業外）"
         q = _q8()
         if q is None:
             return None
