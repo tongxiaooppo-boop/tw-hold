@@ -227,3 +227,16 @@ def test_K線選3月不受長期圖門檻影響():
     px = _px(600)
     start = pd.Timestamp(px["date"].max()) - pd.Timedelta(days=92)
     assert _x_days(ch.kline(px, "測試", start)) < 120
+
+
+def test_長期圖最低點數統一250():
+    # T43：河流圖／殖利率圖短區間放寬的最低點數＝250 交易日（全站一年口徑）
+    assert ch.MIN_POINTS_YEAR == 250
+
+
+def test_波段法人圖跟隨所選區間():
+    # K47／T44：波段分頁法人圖不再寫死 120 天，跟 K 線同一個區間
+    from pathlib import Path
+    src = (Path(__file__).resolve().parents[1] / "app" / "streamlit_app.py").read_text(encoding="utf-8")
+    assert "_chart(ch.institutional_net, chp, nm, _ago(120))" not in src
+    assert "_chart(ch.institutional_net, chp, nm, _ago(_swing_days))" in src

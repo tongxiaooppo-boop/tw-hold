@@ -2891,7 +2891,8 @@ def _checklist_page() -> None:
             _chart(ch.institutional_net, chp, nm, _ago(_short_days))
     with t1:
         # 波段是週~數月尺度。籌碼圖窗口是易讀性選擇，不強行對齊「法人20交易日
-        # 淨買超」這條判準本身的計算長度（那是吃全部歷史算的），維持 4 個月。
+        # 淨買超」這條判準本身的計算長度（那是吃全部歷史算的）。
+        # 2026-12-06（K47／T44）：法人圖原本固定 120 天，改成跟 K 線同一個「圖表顯示區間」。
         # 2026-09-26 K線加使用者可選區間（12W/24W/Y），月營收窗口跟著等比率
         # 縮放（沿用原本 K線:月營收=1:2 的比例，換算下來剛好是 0.5Y/Y/2Y）。
         # 2026-10-20：短區間下月營收最少顯示 13 個月、日線最少 20 筆（stockcharts._min_start）。
@@ -2907,7 +2908,7 @@ def _checklist_page() -> None:
         if rev is not None and len(rev) >= 13:
             _chart(ch.monthly_revenue, rev, nm, _ago(_swing_days * 2))
         if chp is not None and not chp.empty:
-            _chart(ch.institutional_net, chp, nm, _ago(120))
+            _chart(ch.institutional_net, chp, nm, _ago(_swing_days))
     with t2:
         # 價值是年度尺度→逐季圖窗口見 stockcharts.QUARTERS_LOOKBACK（目前 24
         # 季/6年，2026-09-24 使用者裁決改回原本的數字，「篩選邏輯最長只用

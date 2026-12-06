@@ -74,8 +74,8 @@ def _right_pad(dates: pd.Series) -> pd.Timedelta:
 MIN_POINTS_MONTHLY = 13
 MIN_POINTS_DAILY = 20
 #: 河流圖、殖利率是長期尺度：殖利率一年配息一次，估值區間也要看滿一輪，3 個月沒有意義。
-#: 約 240 個交易日；選「1年」時本來就夠，不會被放寬。
-MIN_POINTS_YEAR = 240
+#: 約一年交易日；選「1年」時本來就夠，不會被放寬。2026-12-06 由 240 統一為 250（T43，與全站「一年＝250 交易日」一致）。
+MIN_POINTS_YEAR = 250
 
 
 def _min_start(dates: pd.Series, start, min_points: int) -> tuple[pd.Timestamp | None, bool]:

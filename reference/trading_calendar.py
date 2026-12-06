@@ -1,4 +1,4 @@
-"""證交所官方休市日曆（holidaySchedule）——新鮮度、週收集守門共用。官方只回當年度，所以本機／CI 累積存檔（只增不減）。"""
+"""證交所官方休市日曆（holidaySchedule）——新鮮度、週收集守門共用。官方只回一個年度（12 月實測已回下一年），所以本機／CI 累積存檔（只增不減）。"""
 from __future__ import annotations
 
 import json
