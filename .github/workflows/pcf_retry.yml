@@ -126,16 +126,6 @@ jobs:
           done
           [ "$pushed" = 1 ] || { echo "::error::push 連續失敗，這次補到的 PCF 快照沒有推上 main"; exit 1; }
 
-      - name: 失敗保底：另存本輪成果（保留 7 天，可手動併回）
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: pcf_retry-unsaved-${{ github.run_id }}
-          path: |
-            data/pcf
-          retention-days: 7
-          if-no-files-found: ignore
-
   # 三條會 commit 回 main 的 workflow 裡本來只有這條沒有失敗告警
   # （2026-09-22 Opus 審出）——PCF 快照永久不可回復，這條失敗比其他兩條
   # 更該讓人知道，跟 rebuild.yml::notify-failure 同款式。

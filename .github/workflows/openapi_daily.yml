@@ -122,7 +122,6 @@ jobs:
         run: python scripts/selfhost_openapi_daily.py
 
       - name: 上傳累積檔
-        id: upload
         # 收集步驟失敗也要傳（fetch log 記了失敗原因）；但下載累積檔失敗時收集會被跳過，此時不能傳（會用殘缺檔蓋掉歷史）
         # 被取消時不傳（可能有寫到一半的檔）；parquet 只有「真的有新增／更正」才重傳，fetch log 每班都傳（每班都有記錄）
         if: ${{ !cancelled() && steps.collect.conclusion != 'skipped' }}
@@ -153,22 +152,5 @@ jobs:
           fi
           # 預告快照放最後、失敗只警告：不能因為它擋掉當班日線／融資的上傳（OpenAPI 只回最新一天，漏傳就補不回來）
           if [ "${{ steps.collect.outputs.forecast_changed }}" = "true" ] && [ -f data/selfhost/openapi_forecast.jsonl ]; then
-            python scripts/release_put.py put openapi-daily data/selfhost/openapi_forecast.jsonl || { echo "::warning::預告快照上傳失敗，已另存 artifact"; echo "unsaved=1" >> "$GITHUB_OUTPUT"; }
+            python scripts/release_put.py put openapi-daily data/selfhost/openapi_forecast.jsonl || echo "::warning::預告快照上傳失敗，下一班會再傳"
           fi
-
-      - name: 失敗保底：另存本輪成果（保留 7 天，可手動併回）
-        if: failure() || steps.upload.outputs.unsaved == '1'
-        uses: actions/upload-artifact@v4
-        with:
-          name: openapi_daily-unsaved-${{ github.run_id }}
-          path: |
-            data/selfhost/openapi_fetch_log.jsonl
-            data/selfhost/openapi_prices.parquet
-            data/selfhost/openapi_margin.parquet
-            data/selfhost/openapi_notrade.parquet
-            data/selfhost/openapi_inst.parquet
-            data/selfhost/openapi_events.parquet
-            data/selfhost/openapi_events_meta.json
-            data/selfhost/openapi_forecast.jsonl
-          retention-days: 7
-          if-no-files-found: ignore

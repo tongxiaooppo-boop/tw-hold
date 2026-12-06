@@ -195,24 +195,3 @@ jobs:
             git pull --rebase origin main || { git checkout --theirs -- $FILES 2>/dev/null || true; git add -A $FILES; GIT_EDITOR=true git rebase --continue || git rebase --abort || true; }
           done
           [ "$pushed" = 1 ] || { echo "::error::push 連續失敗"; exit 1; }
-
-      - name: 失敗保底：另存本輪成果（保留 7 天，可手動併回）
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: selfhost_collect-unsaved-${{ github.run_id }}
-          path: |
-            data/selfhost/raw_prices.parquet
-            data/selfhost/inst.parquet
-            data/selfhost/margin.parquet
-            data/selfhost/notrade.parquet
-            data/selfhost/refmark.parquet
-            data/selfhost/stophalt.parquet
-            data/selfhost/corp_actions.parquet
-            data/selfhost/ev_fm_reduction.parquet
-            data/selfhost/ev_fm_reduction_done.json
-            data/selfhost/ev_official_meta.jsonl
-            data/selfhost/forecast_twt48u.jsonl
-            data/derived/selfhost_status.json
-          retention-days: 7
-          if-no-files-found: ignore

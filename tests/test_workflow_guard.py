@@ -9,9 +9,10 @@ import yaml
 
 WF = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 
-ARTIFACT_WFS = ["revenue_watch.yml", "selfhost_collect.yml", "openapi_daily.yml", "pcf_retry.yml"]
+# 公開 repo 的 artifact 任何登入者可下載：只有路徑本來就進公開 git 的 revenue_watch 可以另存 artifact
+ARTIFACT_WFS = ["revenue_watch.yml"]
 # 本批 6 支（含 global_macro，只補 job timeout）
-ALL_WFS = ARTIFACT_WFS + ["global_macro.yml"]
+ALL_WFS = ["revenue_watch.yml", "selfhost_collect.yml", "openapi_daily.yml", "pcf_retry.yml", "global_macro.yml"]
 TIMEOUT_STEPS = {
     "openapi_daily.yml": ["selfhost_openapi_daily.py"],
     "revenue_watch.yml": ["revenue_mops_collect.py"],
@@ -75,3 +76,16 @@ def test_run區塊bash語法(tmp_path):
                 assert r.returncode == 0, f"{name} {jname} step{i}: {r.stderr}"
                 n += 1
     assert n > 0
+
+
+# 白名單理由：revenue_watch 另存的路徑（data/revenue_mops、data/derived/value_rank.json）本來就 commit 進公開 repo
+PUBLIC_ARTIFACT_OK = {"revenue_watch.yml"}
+
+
+def test_公開repo不另存私有資料():
+    bad = []
+    for f in sorted(WF.glob("*.yml")):
+        t = f.read_text(encoding="utf-8")
+        if ("vars.DATA_REPO" in t or "refdata_sync.py" in t) and "upload-artifact" in t and f.name not in PUBLIC_ARTIFACT_OK:
+            bad.append(f.name)
+    assert not bad, f"公開 repo 的 artifact 會外流私有資料：{bad}"

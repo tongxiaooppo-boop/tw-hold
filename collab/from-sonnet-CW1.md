@@ -39,3 +39,11 @@ Job timeout（hold）：pcf_retry retry M=0.35 → 10；global_macro gate M=0.58
 ## 需要決定的事
 - selfhost_collect 的 artifact 可能達百 MB 級（parquet 全量），失敗時上傳會佔 artifact 儲存；若不要可改只存 selfhost_status.json。
 - step timeout 被觸發時該步變失敗；daily.yml 那三步後面非 always() 的步驟會被跳過（commit 步驟是 always() 仍會跑）。這是任務書指定的行為，僅提醒。
+
+## 修正輪 1（Opus 退回：公開 repo artifact 會外流私有資料）
+- tw-hold：移除 openapi_daily／selfhost_collect／pcf_retry 的失敗保底 artifact；openapi_daily 預告快照那行還原原文、拿掉 `id: upload`；三支的 step／job timeout 保留；revenue_watch 保底保留。
+- pcf_repair.yml：修補前備份改傳私有 DATA_REPO 的 Release `pcf-backup`（建 release 若不存在，再用 release_put.py put），不再用 upload-artifact。
+- tests：保底清單只剩 revenue_watch；新增 `test_公開repo不另存私有資料`（白名單只有 revenue_watch.yml）。
+- tw-swing：daily.yml 三個抓取步驟加 continue-on-error（含註解）；timeout 測試順帶斷言。
+- 測試：tw-swing PROOF 10 passed、全套 EXIT=0；tw-hold PROOF 18 passed、全套 1950 passed／4 skipped EXIT=0。
+- 注意：pcf_repair 的 release_put.py put 我沒實跑（不准 dispatch），僅照指示寫入。

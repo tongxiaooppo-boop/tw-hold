@@ -40,14 +40,15 @@ jobs:
           DATA_REPO: ${{ vars.DATA_REPO }}
         run: python scripts/refdata_sync.py pull --only pcf --strict
 
-      - name: 備份修補前的快照（留在 workflow artifact 7 天）
-        run: tar czf pcf_before_repair.tgz data/pcf
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: pcf_before_repair
-          path: pcf_before_repair.tgz
-          retention-days: 7
+      # 公開 repo 的 artifact 任何登入者都能下載，私有資料不能放；改存私有 DATA_REPO 的 Release pcf-backup
+      - name: 備份修補前的快照（私有 Release pcf-backup）
+        env:
+          GH_TOKEN: ${{ secrets.DATA_REPO_PAT }}
+          GH_REPO: ${{ vars.DATA_REPO }}
+        run: |
+          tar czf pcf_before_repair.tgz data/pcf
+          gh release view pcf-backup >/dev/null 2>&1 || gh release create pcf-backup --title "PCF 修補前備份" --notes "pcf_repair.yml 修補前快照" --latest=false
+          python scripts/release_put.py put pcf-backup pcf_before_repair.tgz
 
       - name: 試算／修補
         env:
