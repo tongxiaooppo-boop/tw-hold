@@ -37,6 +37,7 @@ import requests
 sys.path.insert(0, str(Path(__file__).parent))     # 讓 `python scripts/x.py` 與測試都找得到同資料夾的 _retry
 import _retry  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from reference.recheck_window import count_changed  # noqa: E402
 from reference.tpe_time import taipei_date  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -243,7 +244,7 @@ SOURCES = {
 }
 
 
-def run(dataset: str, start: date, end: date, markets: tuple[str, ...] = ("TW", "TWO")) -> int:
+def run(dataset: str, start: date, end: date, markets: tuple[str, ...] = ("TW", "TWO"), force: bool = False) -> int:
     path, cols, fetchers = SOURCES[dataset]
     fetchers = {m: f for m, f in fetchers.items() if m in markets}
     tag = "" if len(fetchers) == 2 else "_" + next(iter(fetchers))        # 單市場線各寫各的檔
@@ -253,6 +254,8 @@ def run(dataset: str, start: date, end: date, markets: tuple[str, ...] = ("TW", 
     have = {(m, pd.Timestamp(d).date()) for m, d in zip(old["market"], old["date"])}
     # 官方當日資料收盤後會更正（投信、融資券；實測 2026-10-05 投信 14 檔事後改過）→ 最近 REFRESH_DAYS 天不算「已有」，每次重抓覆蓋
     have = {(m, d) for m, d in have if d <= end - timedelta(days=REFRESH_DAYS)}
+    if force:        # K8 舊日重驗：區間內忽略「已有」（休市 closed 照舊不重抓）
+        have = {(m, d) for m, d in have if not (start <= d <= end)}
     closed_f = SH / f"{dataset}{tag}_closed.csv"
     closed = set()
     if closed_f.exists():
@@ -274,9 +277,14 @@ def run(dataset: str, start: date, end: date, markets: tuple[str, ...] = ("TW", 
     failed, newly_closed = [], []
     SH.mkdir(parents=True, exist_ok=True)
 
+    changed = 0
+    value_cols = [c for c in cols if c not in ("date", "ticker", "market")]
+
     def flush() -> None:
-        nonlocal old, new
+        nonlocal old, new, changed
         if new:
+            if force:
+                changed += count_changed(old, pd.concat(new, ignore_index=True), ["date", "ticker", "market"], value_cols)
             allp = pd.concat([old] + new, ignore_index=True).drop_duplicates(["date", "ticker", "market"], keep="last")
             if dataset == "margin" and len(fetchers) == 2:
                 # 每日排程（兩市場一起跑）不經 selfhost_merge：轉板當天兩邊報表都列同一檔 → 這裡也要去重（留當日實價所在市場）
@@ -326,6 +334,8 @@ def run(dataset: str, start: date, end: date, markets: tuple[str, ...] = ("TW", 
         pd.concat([pd.read_csv(unavail_f) if unavail_f.exists() else pd.DataFrame(columns=["market", "date"]),
                    pd.DataFrame(un, columns=["market", "date"])]).drop_duplicates().to_csv(unavail_f, index=False)
         print(f"[{dataset}] 端點無歷史資料（記為 unavailable）：{len(un)} 個(市場,日)", flush=True)
+    if force:
+        print(f"[{dataset}] 重驗 {start}~{end}：更正 {changed} 列", flush=True)
     print(f"[{dataset}] 完成；失敗 {len(failed)} {failed[:6]}", flush=True)
     return len(failed)
 
@@ -337,12 +347,13 @@ def main(argv=None) -> int:
     ap.add_argument("--end")
     ap.add_argument("--markets", choices=["both", "TW", "TWO"], default="both",
                     help="平行回補用：只收單一市場（各寫 inst_<市場>.parquet 等，之後 selfhost_merge.py 合併）")
+    ap.add_argument("--force", action="store_true", help="K8 舊日重驗：區間內忽略「已有」，全部重抓覆蓋（休市照跳），印更正列數")
     a = ap.parse_args(argv)
     end = datetime.strptime(a.end, "%Y-%m-%d").date() if a.end else taipei_date()
     start = datetime.strptime(a.start, "%Y-%m-%d").date() if a.start else end - timedelta(days=14)
     bad = 0
     for ds in (["inst", "margin"] if a.dataset == "all" else [a.dataset]):
-        bad += run(ds, start, end, ("TW", "TWO") if a.markets == "both" else (a.markets,))
+        bad += run(ds, start, end, ("TW", "TWO") if a.markets == "both" else (a.markets,), force=a.force)
     return 1 if bad else 0
 
 

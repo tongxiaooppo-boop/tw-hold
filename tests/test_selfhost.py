@@ -488,6 +488,63 @@ def test_停止買賣_累積檔只增不減(tmp_path):
     assert sh.merge_into(a, p) == 2                       # 重跑冪等，不重複
 
 
+def _stop_df(day, reason="原因"):
+    j = _stop_json(f"115年{int(day[5:7])}月{day[8:10]}日 停止買賣")
+    j["tables"][0]["data"][0][3] = reason
+    return sh.parse(j, day)[0]
+
+
+def test_停止買賣_merge_from_併入且只增不減(tmp_path):
+    a, b = tmp_path / "a.parquet", tmp_path / "b.parquet"
+    sh.merge_into(_stop_df("2026-10-06"), a)
+    sh.merge_into(_stop_df("2026-10-07"), b)
+    assert sh.main(["--out", str(a), "--merge-from", str(b)]) == 0
+    assert len(pd.read_parquet(a)) == 2
+    assert sh.main(["--out", str(a), "--merge-from", str(b)]) == 0
+    assert len(pd.read_parquet(a)) == 2
+
+
+def test_停止買賣_merge_from_不蓋掉既有同鍵(tmp_path):
+    a, b = tmp_path / "a.parquet", tmp_path / "b.parquet"
+    sh.merge_into(_stop_df("2026-10-06", "新"), a)
+    sh.merge_into(_stop_df("2026-10-06", "舊"), b)
+    assert sh.main(["--out", str(a), "--merge-from", str(b)]) == 0
+    assert list(pd.read_parquet(a)["reason"]) == ["新"]
+
+
+def test_停止買賣_merge_from_檔不存在回0(tmp_path):
+    a = tmp_path / "a.parquet"
+    assert sh.main(["--out", str(a), "--merge-from", str(tmp_path / "nope.parquet")]) == 0
+    assert not a.exists()
+
+
+def test_停止買賣_GITHUB_OUTPUT_寫changed(monkeypatch, tmp_path):
+    class _R:
+        def __init__(self, j):
+            self._j = j
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self._j
+
+    cur = {"j": _stop_json()}
+    monkeypatch.setattr(sh.requests, "get", lambda *a, **k: _R(cur["j"]))
+    monkeypatch.setattr(sh, "today_tw", lambda: "2026-10-06")
+    out, gh = tmp_path / "o.parquet", tmp_path / "gh.txt"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(gh))
+    assert sh.main(["--out", str(out)]) == 0
+    assert "stophalt_changed=true" in gh.read_text(encoding="utf-8")
+    assert sh.main(["--out", str(out)]) == 0
+    assert gh.read_text(encoding="utf-8").splitlines()[-1] == "stophalt_changed=false"
+    j2 = _stop_json()
+    j2["tables"][0]["data"][0][3] = "改字後的原因"
+    cur["j"] = j2
+    assert sh.main(["--out", str(out)]) == 0
+    assert gh.read_text(encoding="utf-8").splitlines()[-1] == "stophalt_changed=true"
+
+
 def test_未來事件不套用_最新價等於未還原價():
     res = pd.DataFrame([
         {"ticker": "2614", "date": _ts("2026-10-06"), "cls": "div", "type": "ex_both", "factor": 0.8445, "source": "twse_ex"},
@@ -604,6 +661,44 @@ def test_實價_週六要問_週日不問(monkeypatch, tmp_path):
     calls = _fake_raw(monkeypatch, tmp_path, volume=1.0)
     rp.main(["--start", "2026-09-12", "--end", "2026-09-13"])          # 週六、週日
     assert calls == [_date(2026, 9, 12)]                                # 補行上班的週六股市照常交易，不能用 weekday<5
+
+
+def test_日線_force_區間內已有也重抓(monkeypatch, tmp_path):
+    calls = _fake_raw(monkeypatch, tmp_path, volume=1.0)
+    old = pd.DataFrame([{"ticker": "2330", "market": "TW", "date": pd.Timestamp("2026-11-03"), "open": 10.0, "high": 10.0,
+                         "low": 10.0, "close": 10.0, "volume": 1.0, "value": 1.0}], columns=rp.COLS)
+    old.to_parquet(tmp_path / "raw_prices.parquet")
+
+    def fake(d, market="both"):
+        calls.append(d)
+        return pd.DataFrame([{"ticker": "2330", "market": "TW", "date": pd.Timestamp(d), "open": 11.0, "high": 11.0,
+                              "low": 11.0, "close": 11.0, "volume": 1.0, "value": 1.0}], columns=rp.COLS)
+
+    monkeypatch.setattr(rp, "collect_day", fake)
+    rp.main(["--start", "2026-11-02", "--end", "2026-11-13"])
+    assert _date(2026, 11, 3) not in calls
+    assert rp.main(["--start", "2026-11-02", "--end", "2026-11-13", "--force"]) == 0
+    assert _date(2026, 11, 3) in calls
+    out = pd.read_parquet(tmp_path / "raw_prices.parquet")
+    assert out[pd.to_datetime(out["date"]) == "2026-11-03"]["close"].iloc[0] == 11.0
+
+
+def test_chips_force_區間內重抓但休市照跳(monkeypatch, tmp_path):
+    d1, d2, d_closed = _date(2026, 11, 3), _date(2026, 11, 4), _date(2026, 11, 5)
+    cal = {d1, d2}
+    calls = _fake_chips(monkeypatch, tmp_path, "inst", cal, lambda m, d: _inst_row(m, d, trust=2.0))
+    seed = pd.concat([pd.DataFrame(_inst_row(m, d1, trust=1.0), columns=sc.INST_COLS) for m in ("TW", "TWO")])
+    seed.to_parquet(tmp_path / "inst.parquet")
+    pd.DataFrame([{"market": m, "date": d_closed.isoformat()} for m in ("TW", "TWO")]).to_csv(tmp_path / "inst_closed.csv", index=False)
+    end = _date(2026, 11, 13)
+    sc.run("inst", d1, end, ("TW", "TWO"))
+    assert d1 not in {d for _, d in calls}                  # 不帶 force：已有就不問
+    calls.clear()
+    sc.run("inst", d1, end, ("TW", "TWO"), force=True)
+    asked = {d for _, d in calls}
+    assert d1 in asked and d_closed not in asked
+    out = pd.read_parquet(tmp_path / "inst.parquet")
+    assert out[pd.to_datetime(out["date"]) == "2026-11-03"]["trust_net"].eq(2.0).all()
 
 
 # ───────── 事件簿與月檢查 ─────────

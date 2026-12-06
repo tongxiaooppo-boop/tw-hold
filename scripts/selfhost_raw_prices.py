@@ -37,6 +37,7 @@ import requests
 sys.path.insert(0, str(Path(__file__).parent))
 import _retry  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from reference.recheck_window import count_changed  # noqa: E402
 from reference.tpe_time import taipei_date  # noqa: E402
 
 TWSE = "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date={d}&type=ALLBUT0999&response=json"
@@ -264,6 +265,8 @@ def main(argv=None) -> int:
     ap.add_argument("--end", help="YYYY-MM-DD；預設今天")
     ap.add_argument("--market", choices=["both", "TW", "TWO"], default="both",
                     help="平行回補用：只收單一市場，輸出到 raw_prices_<市場>.parquet（之後用 selfhost_merge.py 合併）")
+    ap.add_argument("--force", action="store_true",
+                    help="K8 舊日重驗：區間內忽略「已有」，全部重抓覆蓋，並印更正列數")
     a = ap.parse_args(argv)
     end = datetime.strptime(a.end, "%Y-%m-%d").date() if a.end else taipei_date()
     start = datetime.strptime(a.start, "%Y-%m-%d").date() if a.start else end - timedelta(days=REFRESH_DAYS)
@@ -275,19 +278,25 @@ def main(argv=None) -> int:
     have = set(pd.to_datetime(old["date"]).dt.date) if len(old) else set()
     # 官方成交量收盤後會更正（實測 2026-10-05 有 17 檔事後改過）→ 最近 RECHECK_DAYS 天每次重抓覆蓋
     have = {d for d in have if d <= end - timedelta(days=RECHECK_DAYS)}
+    if a.force:
+        have = {d for d in have if not (start <= d <= end)}
     days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
     # 含週六：補行上班日（例：2016-01-30、2017-09-30、2018-03-31、2018-12-22）股市照常交易，上游母表漏了這些日子
     todo = [d for d in days if d.weekday() < 6 and d not in have]
     print(f"範圍 {start}~{end}；檔案已有 {len(have)} 天；待抓平日 {len(todo)} 天")
 
     new, failed, closed = [], [], 0
+    changed = 0
 
     def flush() -> None:
         """寫檔（續跑友善：每 10 天存一次，被中斷也不白跑）。"""
-        nonlocal old, new
+        nonlocal old, new, changed
         if not new:
             return
         OUT.parent.mkdir(parents=True, exist_ok=True)
+        if a.force:
+            changed += count_changed(old, pd.concat(new, ignore_index=True), ["ticker", "market", "date"],
+                                     ["open", "high", "low", "close", "volume", "value"])
         allp = pd.concat([old] + new, ignore_index=True)
         allp = allp.drop_duplicates(["ticker", "market", "date"], keep="last")
         allp = allp.sort_values(["date", "market", "ticker"]).reset_index(drop=True)
@@ -310,6 +319,8 @@ def main(argv=None) -> int:
             flush()
     flush()
     print(f"休市 {closed} 天；失敗 {len(failed)} 天 {[str(x) for x in failed]}")
+    if a.force:
+        print(f"重驗 {start}~{end}：更正 {changed} 列")
     return 1 if failed else 0
 
 

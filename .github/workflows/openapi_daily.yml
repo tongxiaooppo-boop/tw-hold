@@ -85,7 +85,7 @@ jobs:
                 grep -qx "$f" data/selfhost/_oa_assets.txt || { echo "::error::Release 上有 fetch log 卻缺 $f——疑似上次上傳中斷，請人工處理"; exit 1; }
               done
             fi
-            for f in openapi_prices.parquet openapi_margin.parquet openapi_inst.parquet openapi_notrade.parquet openapi_forecast.jsonl openapi_events.parquet openapi_events_meta.json openapi_fetch_log.jsonl; do
+            for f in openapi_prices.parquet openapi_margin.parquet openapi_inst.parquet openapi_notrade.parquet openapi_forecast.jsonl openapi_events.parquet openapi_events_meta.json openapi_stophalt.parquet openapi_fetch_log.jsonl; do
               if grep -qx "$f" data/selfhost/_oa_assets.txt; then
                 ok=0
                 for try in 1 2 3; do
@@ -121,6 +121,14 @@ jobs:
         timeout-minutes: 5
         run: python scripts/selfhost_openapi_daily.py
 
+      # K24：停止買賣中名單沒有歷史（只回當天），每班都抓、冪等；週收集再併進 stophalt.parquet。失敗不擋日線上傳。
+      - name: 上市停止買賣中快照（每日）
+        id: stophalt
+        if: ${{ !cancelled() && steps.collect.conclusion != 'skipped' }}
+        continue-on-error: true
+        timeout-minutes: 3
+        run: python scripts/selfhost_stophalt.py --out data/selfhost/openapi_stophalt.parquet
+
       - name: 上傳累積檔
         # 收集步驟失敗也要傳（fetch log 記了失敗原因）；但下載累積檔失敗時收集會被跳過，此時不能傳（會用殘缺檔蓋掉歷史）
         # 被取消時不傳（可能有寫到一半的檔）；parquet 只有「真的有新增／更正」才重傳，fetch log 每班都傳（每班都有記錄）
@@ -154,3 +162,7 @@ jobs:
           if [ "${{ steps.collect.outputs.forecast_changed }}" = "true" ] && [ -f data/selfhost/openapi_forecast.jsonl ]; then
             python scripts/release_put.py put openapi-daily data/selfhost/openapi_forecast.jsonl || echo "::warning::預告快照上傳失敗，下一班會再傳"
           fi
+
+      - name: 上傳停止買賣快照
+        if: ${{ !cancelled() && steps.stophalt.outputs.stophalt_changed == 'true' }}
+        run: python scripts/release_put.py put openapi-daily data/selfhost/openapi_stophalt.parquet

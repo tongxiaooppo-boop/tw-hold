@@ -103,3 +103,36 @@ def test_事件閘門擋發佈():
         assert "always()" not in str(s.get("if", "")), f"{s.get('name')} 的 if 含 always()，閘門紅了仍會跑"
     stall = next(s for s in steps if "停滯紅燈" in s.get("name", ""))
     assert "always()" in stall["if"]
+
+
+def _idx(steps, pred):
+    return next(i for i, st in enumerate(steps) if pred(st))
+
+
+def test_停止買賣每日快照接線():
+    steps = _load("openapi_daily.yml")["jobs"]["collect"]["steps"]
+    si = _idx(steps, lambda st: "selfhost_stophalt.py --out data/selfhost/openapi_stophalt.parquet" in st.get("run", ""))
+    ui = _idx(steps, lambda st: st.get("name") == "上傳累積檔")
+    assert steps[si]["continue-on-error"] is True
+    assert si < ui
+    assert "openapi_stophalt.parquet" in steps[_idx(steps, lambda st: st.get("name") == "下載累積檔")]["run"]
+    pi = _idx(steps, lambda st: st.get("name") == "上傳停止買賣快照")
+    assert "openapi_stophalt.parquet" in steps[pi]["run"]
+    assert "stophalt_changed" in steps[pi]["if"] and "!cancelled()" in steps[pi]["if"]
+    assert pi > ui
+    sc = _load("selfhost_collect.yml")["jobs"]["collect"]["steps"]
+    run = sc[_idx(sc, lambda st: "selfhost_stophalt.py" in st.get("run", ""))]["run"]
+    assert "--merge-from" in run and "exit $rc" in run
+    plain = [ln for ln in run.splitlines() if "selfhost_stophalt.py" in ln and "--merge-from" not in ln]
+    assert plain and run.index("--merge-from") < run.index(plain[0])
+
+
+def test_舊日重驗接線():
+    steps = _load("selfhost_collect.yml")["jobs"]["collect"]["steps"]
+    ri = _idx(steps, lambda st: "recheck_window" in st.get("run", ""))
+    st = steps[ri]
+    assert st["run"].count("--force") == 2
+    assert st["continue-on-error"] is True
+    assert "steps.guard.outputs.run == 'true'" in st["if"]
+    assert ri < _idx(steps, lambda s2: "閘門" in s2.get("name", ""))
+

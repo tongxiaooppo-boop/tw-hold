@@ -67,10 +67,10 @@ def main() -> int:
     now = _taipei_now().floor("min")
     period = (pd.Period(args.period, freq="M") if args.period
               else rm.target_period(now))
-    if now.day > rm.WINDOW_LAST_DAY and not args.dry_run:
+    if not rm.in_window(now) and not args.dry_run:
         # 公布期外抓到的是早就公布完的一期，記成「今天第一次看到」是假的公告時間
         # （2026-10-29 手動觸發就踩到）。只抓、印，不寫——當連線檢查用。
-        print(f"今天 {now:%m/%d} 不在公布期（1～{rm.WINDOW_LAST_DAY} 號），只抓不寫")
+        print(f"今天 {now:%m/%d} 不在公布期（1～{rm.WINDOW_LAST_DAY} 號，及 {rm.WINDOW_LAST_DAY + 1} 號中午前晨班），只抓不寫")
         args.dry_run = True
     elif args.period and period != rm.target_period(now) and not args.dry_run:
         # 公布期內補抓別的期別，同樣會把舊資料記成「今天第一次看到」（2026-10-29 雲端審查）

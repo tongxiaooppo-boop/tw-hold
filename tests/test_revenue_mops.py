@@ -126,3 +126,19 @@ def test_snapshot_findings_growing_clean():
 def test_snapshot_findings_no_existing():
     assert rm.snapshot_findings("TWSE", _names(10, 1), None) == []
     assert rm.snapshot_findings("TWSE", _names(10, 1), _names(10, 1, market="TPEX")) == []
+
+
+def test_公布期_17號晚上在內():
+    assert rm.in_window(pd.Timestamp("2026-12-17 23:23")) is True
+
+
+def test_公布期_18號晨班在內():
+    assert rm.in_window(pd.Timestamp("2026-12-18 07:47")) is True
+
+
+def test_公布期_18號中午後不在():
+    assert rm.in_window(pd.Timestamp("2026-12-18 12:00")) is False
+
+
+def test_公布期_19號不在():
+    assert rm.in_window(pd.Timestamp("2026-12-19 07:47")) is False

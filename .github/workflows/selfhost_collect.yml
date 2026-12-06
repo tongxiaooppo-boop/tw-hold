@@ -7,7 +7,7 @@ name: 自建上游收集
 # **每週一次（使用者 2026-10-06 決定）**：只在「當週最後一個交易日」台北 23:58 收集一次，一次補整週（收集器本來就補近 14 天缺的）；
 # 原本每天三班（16:30／18:45／23:59），改週更後請求量少約 95%。當週最後交易日由 scripts/last_trading_day_guard.py 判斷
 # （證交所 OpenAPI 休市表；抓不到就 fail-open 照跑）。例：2026-10-09 週五國慶補假 → 當週最後交易日是 10-08 週四。
-# 手動觸發（workflow_dispatch）一律執行。⚠️ 停止買賣快照（只回當天）因此每週只有一天，沒有下游用它，可接受。
+# 手動觸發（workflow_dispatch）一律執行。停止買賣快照（只回當天）改由 openapi_daily 每天抓、這裡每週合併（2026-12-06 K24）。
 # 為什麼要第三班：官方當日資料收盤後會被更正、融資券要 20:30～22:30 才陸續出齊（實測 2026-10-05 投信 14 檔、成交量 17 檔事後改過；
 # tw-stock-data 的 23:59 那班也是為了修正 19:00 的錯漏）。收集器對最近 3 個日曆日每次重抓覆蓋，其餘只補缺的，重跑冪等；
 # 上市／上櫃各自記進度（上游用 2330 當唯一進度，上櫃缺日補不回來）。
@@ -110,13 +110,45 @@ jobs:
         timeout-minutes: 5
         run: python scripts/selfhost_chips.py
 
-      # 停止買賣中名單沒有歷史（date= 參數被官方忽略）→ 漏抓一天永久少一天，所以每班都抓（冪等）。
+      # K8：窗口外官方更正——每班輪替重抓一段舊日子（reference/recheck_window.py，一年內約每半年輪一次），印「更正 N 列」當證據。
+      - name: 舊日重驗（輪替一段，官方事後更正）
+        if: steps.guard.outputs.run == 'true'
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          read S E < <(python -m reference.recheck_window)
+          echo "重驗區間 $S ~ $E"
+          rc=0   # Actions 預設 bash -e：第一支失敗會讓第二支不跑，所以各自收 rc、最後彙總
+          python scripts/selfhost_raw_prices.py --start "$S" --end "$E" --force || rc=1
+          python scripts/selfhost_chips.py --start "$S" --end "$E" --force || rc=1
+          exit $rc
+
+      # 停止買賣中名單沒有歷史（date= 參數被官方忽略）→ 漏抓一天永久少一天。
+      # 每日快照由 openapi_daily 抓（openapi_stophalt.parquet），這裡先合併再抓本班（K24）。
       # 累積型檔：只增不減（merge_into 內有斷言）；首次種子見 scripts/selfhost_stophalt.py 檔頭。
       - name: 上市停止買賣中快照
         if: steps.guard.outputs.run == 'true'
         continue-on-error: true
         timeout-minutes: 5
-        run: python scripts/selfhost_stophalt.py
+        run: |
+          rc=0
+          mkdir -p "$RUNNER_TEMP/oa_stop"
+          if gh release view openapi-daily --json assets --jq '.assets[].name' | grep -qx openapi_stophalt.parquet; then
+            ok=0
+            for try in 1 2 3; do
+              gh release download openapi-daily -p openapi_stophalt.parquet -D "$RUNNER_TEMP/oa_stop" --clobber && ok=1 && break
+              sleep $((try * 10))
+            done
+            if [ "$ok" = 1 ]; then
+              python scripts/selfhost_stophalt.py --merge-from "$RUNNER_TEMP/oa_stop/openapi_stophalt.parquet" || rc=1
+            else
+              echo "::error::openapi_stophalt.parquet 在 Release 上卻下載失敗——本班不合併（下週再合併，每日檔不會丟）"; rc=1
+            fi
+          else
+            echo "（openapi-daily 尚無 openapi_stophalt.parquet，只用本班快照）"
+          fi
+          python scripts/selfhost_stophalt.py || rc=1
+          exit $rc
 
       # build 以 Release 下載回來的舊 corp_actions 為底聯集新事件（沒有歷史來源檔也不會退化）。
       - name: 公司行為事件（官方除權息近兩個月＋FinMind 分割／面額）

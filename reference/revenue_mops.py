@@ -48,6 +48,14 @@ MARKETS = {"TWSE": "sii", "TPEX": "otc"}
 
 # 公布期：10 號截止，遇假日順延；金控／保險常 15 號後才進彙總頁（2026-10 富邦金等 6 家），留到 17 號（與 revenue_watch.yml 的 cron 日期一致）
 WINDOW_LAST_DAY = 17
+MORNING_GRACE_HOUR = 12   # 公布期最後一天的隔天中午前＝最後晨班，仍算公布期（補前一晚才出現的公司）
+
+
+def in_window(now: pd.Timestamp) -> bool:
+    """now（台北時間、naive）是否在公布期：1～WINDOW_LAST_DAY 號，或 WINDOW_LAST_DAY+1 號 MORNING_GRACE_HOUR 點前。"""
+    if now.day <= WINDOW_LAST_DAY:
+        return True
+    return now.day == WINDOW_LAST_DAY + 1 and now.hour < MORNING_GRACE_HOUR
 
 # 千元 → 元，與 bundle revenue.parquet 同單位
 UNIT_MULTIPLIER = 1_000
