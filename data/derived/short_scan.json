@@ -1,26 +1,15 @@
 {
  "_meta": {
   "schema": 1,
-  "asof": "2026-12-04",
-  "scanned": 618,
+  "asof": "2026-12-07",
+  "scanned": 619,
   "passed": 0,
   "has_margin": true,
   "has_chips": true,
   "new_today": 0,
   "tracking_since": "2026-10-02"
  },
- "dropped": [
-  {
-   "ticker": "6670",
-   "name": "復盛應用"
-  }
- ],
- "_prev": {
-  "6670": {
-   "first_seen": "2026-12-02",
-   "streak_days": 2,
-   "name": "復盛應用"
-  }
- },
+ "dropped": [],
+ "_prev": {},
  "stocks": []
 }

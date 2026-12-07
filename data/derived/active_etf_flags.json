@@ -3,10 +3,10 @@
   "source": "自建 PCF（統一／復華／群益／中信官網每日揭露）",
   "anchor_date": "2026-12-07",
   "market_date": "2026-12-07",
-  "fetched_at": "2026-12-07T08:57:26+00:00",
+  "fetched_at": "2026-12-07T15:28:58+00:00",
   "total_etfs": 6,
-  "synced_etfs": 3,
-  "stale_etfs": 3,
+  "synced_etfs": 5,
+  "stale_etfs": 1,
   "max_span_days": 1,
   "multi_day_etfs": [],
   "funds": {
@@ -56,62 +56,33 @@
     "premium_skipped": false
    },
    "00982A": {
-    "synced": false,
-    "date": "2026-12-04",
-    "moved_n": 0,
-    "lagging": true,
-    "own": {
-     "prev_date": "2026-12-03",
-     "date": "2026-12-04",
-     "span_days": 1,
-     "moved_n": 0,
-     "buys": [],
-     "sells": [],
-     "names": {},
-     "qty": {},
-     "exit_notes": {}
-    },
-    "aum": 42650738945.0,
-    "aum_prev": 44365919805.0,
-    "navps": 17.30649079343103,
-    "navps_prev": 18.002463770615265,
-    "close": 17.26,
-    "close_date": "2026-12-04",
-    "premium_pct": -0.268632121820306,
+    "synced": true,
+    "date": "2026-12-07",
+    "prev_date": "2026-12-04",
+    "span_days": 1,
+    "moved_n": 1,
+    "aum": 39296517722.0,
+    "aum_prev": 42650738945.0,
+    "navps": 15.997370874714424,
+    "navps_prev": 17.30649079343103,
+    "close": 15.93,
+    "close_date": "2026-12-07",
+    "premium_pct": -0.4211371683637772,
     "premium_skipped": false
    },
    "00992A": {
-    "synced": false,
-    "date": "2026-12-04",
+    "synced": true,
+    "date": "2026-12-07",
+    "prev_date": "2026-12-04",
+    "span_days": 1,
     "moved_n": 0,
-    "lagging": true,
-    "own": {
-     "prev_date": "2026-12-03",
-     "date": "2026-12-04",
-     "span_days": 1,
-     "moved_n": 2,
-     "buys": [
-      "3026",
-      "3661"
-     ],
-     "sells": [],
-     "names": {
-      "3026": "禾伸堂",
-      "3661": "世芯-KY"
-     },
-     "qty": {
-      "3026": 30000,
-      "3661": 100000
-     },
-     "exit_notes": {}
-    },
-    "aum": 43676466715.0,
-    "aum_prev": 45589787828.0,
-    "navps": 13.591746800562012,
-    "navps_prev": 14.18274258871255,
-    "close": 13.56,
-    "close_date": "2026-12-04",
-    "premium_pct": -0.23357410219486055,
+    "aum": 39958675477.0,
+    "aum_prev": 43676466715.0,
+    "navps": 12.497025126858706,
+    "navps_prev": 13.591746800562012,
+    "close": 12.38,
+    "close_date": "2026-12-07",
+    "premium_pct": -0.9364238742482279,
     "premium_skipped": false
    },
    "00406A": {
@@ -452,6 +423,25 @@
    "kind": "sell",
    "by_fund": {
     "00991A": -15000
+   },
+   "exit_notes": {}
+  },
+  "4958": {
+   "name": "臻鼎-KY",
+   "industry": null,
+   "net_shares": -993000,
+   "net_amount": -363407751,
+   "issuer_count": 1,
+   "consensus": -1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [],
+   "sellers": [
+    "00982A"
+   ],
+   "kind": "sell",
+   "by_fund": {
+    "00982A": -993000
    },
    "exit_notes": {}
   }
