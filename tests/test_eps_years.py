@@ -250,6 +250,24 @@ def test_adjust_annual_eps_ignores_quarter_eps(monkeypatch):
     assert r["eps_year"].iloc[:3].isna().all()
 
 
+def test_adjust_annual_eps_window_looks_at_implied_shares(monkeypatch):
+    """年底後、法定期限內的事件：年報用新或舊股數都有，看年報隱含股數對 Q3 隱含股數（2026-12-07 實測後加）。"""
+    def mk(annual):
+        return pd.DataFrame([dict(ticker="9998", period_end=pd.Timestamp(p), eps=1.0, eps_raw=1.0,
+                                  ni_parent=100.0, eps_year=(annual if p.endswith("12-31") else None))
+                             for p in ("2023-03-31", "2023-06-30", "2023-09-30", "2023-12-31")])
+    monkeypatch.setitem(_ca.SPLITS, "9998", [dict(date="2024-02-01", type="cap_reduction", m=0.5)])
+    ev = _ca._events("9998")
+    assert len(ev) == 1 and ev[0][1] == pytest.approx(0.5)
+    # 年報 4.0＝400÷100 股（跟各季同股數）→ 舊 → ÷0.5
+    assert _ca.adjust_annual_eps(mk(4.0))["eps_year"].iloc[3] == pytest.approx(8.0)
+    # 年報 8.0＝400÷50 股（已用減資後股數）→ 新 → 不動
+    assert _ca.adjust_annual_eps(mk(8.0))["eps_year"].iloc[3] == pytest.approx(8.0)
+    # 少一季淨利 → 判不了 → 當新
+    q = mk(4.0); q.loc[0, "ni_parent"] = None
+    assert _ca.adjust_annual_eps(q)["eps_year"].iloc[3] == pytest.approx(4.0)
+
+
 def test_adjust_annual_eps_noop(monkeypatch):
     q = _ann([("2022-12-31", 6.0)])
     _ev(monkeypatch, "2024-07-01")

@@ -456,9 +456,15 @@ def adjust_annual_eps(q: pd.DataFrame, col: str = "eps_year", ticker_col: str = 
                       period_col: str = "period_end",
                       types: tuple[str, ...] | None = None,
                       upto: pd.Timestamp | None = None) -> pd.DataFrame:
-    """年報全年 EPS（Q4 列的 `col`，當年公布值、未還原）搬到最新股本基準。只用日期規則、不看隱含股數：
-    該列 `col` 有限值時，除以所有「事件日 > report_deadline(period_end)」事件的 m 連乘
-    （事件清單與 adjust_eps 同源 `_events`）；事件日 ≤ 法定期限＝年報已用新股數（IAS 33 追溯）→ 不動。
+    """年報全年 EPS（Q4 列的 `col`，當年公布值、未還原）搬到最新股本基準。不沿用 Q4 單季的除數
+    （Q4 單季 EPS 常是離群值，隱含股數不可靠）。該列 `col` 有限值時，逐事件判斷：
+      - 事件日 ≤ 年底 → 年報已用新股數（年度內配股／減資／分割都追溯）→ 不動；
+      - 事件日 > 法定期限 → 舊股數 → ÷ m；
+      - 中間（年底 < 事件日 ≤ 期限）：兩種都有（2015～2025 實測：多數年報已追溯成新股數，如 8077 2022、
+        4174 2025；少數沒有，如 6541 2022、3191 2023、5314 2024）→ **看資料**：年報隱含股數
+        （全年歸母淨利 ÷ 全年 EPS）對同年最近一季的隱含股數（單季歸母淨利 ÷ 單季原始 EPS，Q3→Q2→Q1），
+        比值離 1 比離 m 近＝舊 → ÷ m；判不了（缺季、EPS 太小、正負號不合）→ 當新（多數情況）。
+    單季原始 EPS 用 `eps_raw`（沒有就用 `eps`）；淨利用 `ni_parent`，逐列缺值退 `net_income`。
     非破壞性；沒有 `col` 欄、空表、沒有事件 → 原樣返回。"""
     if q is None or q.empty or col not in q.columns or ticker_col not in q.columns             or period_col not in q.columns:
         return q
@@ -468,21 +474,62 @@ def adjust_annual_eps(q: pd.DataFrame, col: str = "eps_year", ticker_col: str = 
         return q
     d = q.copy()
     pe_all = pd.to_datetime(d[period_col])
+    eps_col = "eps_raw" if "eps_raw" in d.columns else ("eps" if "eps" in d.columns else None)
+    ni_cols = [c for c in ("ni_parent", "net_income") if c in d.columns]
+
+    def _num(idx, c):
+        return pd.to_numeric(d.loc[idx, c], errors="coerce").to_numpy(dtype=float)
+
     for t in hit:
         evs = _events(t, types=types, upto=upto)
         idx = d.index[(tks == t).to_numpy()]
-        for i in idx:
-            v = pd.to_numeric(pd.Series([d.at[i, col]]), errors="coerce").iloc[0]
-            if not np.isfinite(v) or pd.isna(pe_all.loc[i]):
+        pe = pe_all.loc[idx]
+        ni = np.full(len(idx), np.nan)
+        for c in reversed(ni_cols):
+            v = _num(idx, c)
+            ni = np.where(np.isfinite(v), v, ni)
+        eq = _num(idx, eps_col) if eps_col else np.full(len(idx), np.nan)
+        ann = _num(idx, col)
+        for k, i in enumerate(idx):
+            v, p = ann[k], pe.iloc[k]
+            if not np.isfinite(v) or pd.isna(p):
                 continue
-            dl = report_deadline(pe_all.loc[i])
+            dl = report_deadline(p)
             div = 1.0
             for ts, m in evs:
-                if ts > dl:
+                if ts <= p:
+                    continue
+                if ts > dl or _annual_on_old_basis(pe, ni, eq, p, v, m):
                     div *= m
             if div != 1.0:
                 d.at[i, col] = v / div
     return d
+
+
+def _annual_on_old_basis(pe: pd.Series, ni: np.ndarray, eps_q: np.ndarray,
+                         year_end: pd.Timestamp, annual: float, m: float) -> bool:
+    """年底後、法定期限內的事件：年報是不是還用舊股數。看得出來是舊才回 True；判不了回 False。"""
+    if abs(np.log(m)) < np.log(_OBS_MIN_M) or abs(annual) < _OBS_MIN_EPS:
+        return False
+    pev = pe.to_numpy()
+    in_year = np.array([pd.Timestamp(x).year == year_end.year for x in pev])
+    if in_year.sum() != 4 or not np.isfinite(ni[in_year]).all():
+        return False
+    sh_year = ni[in_year].sum() / annual
+    if not (np.isfinite(sh_year) and sh_year > 0):
+        return False
+    for k in sorted(np.flatnonzero(in_year), key=lambda j: pev[j], reverse=True):
+        if pd.Timestamp(pev[k]) >= year_end:
+            continue
+        e, n = eps_q[k], ni[k]
+        if not (np.isfinite(e) and np.isfinite(n)) or abs(e) < _OBS_MIN_EPS:
+            continue
+        sh_q = n / e
+        if not (np.isfinite(sh_q) and sh_q > 0):
+            continue
+        r = np.log(sh_year / sh_q)
+        return abs(r) < abs(r - np.log(m))
+    return False
 
 
 # ── 股利 ─────────────────────────────────────────────────────────────────
