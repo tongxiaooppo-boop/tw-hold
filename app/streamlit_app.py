@@ -2597,8 +2597,24 @@ def _growth_rank_section(data: dict | None) -> None:
                "（春節工作天少，月減是季節）。合理價只供參考，本表不看估值。")
 
 
+def _ai_pack_block(code: str) -> None:
+    with st.expander("🤖 AI 分析師報告（數據包＋技能＋說明書）"):
+        st.caption("股市雷達對這檔的分析（四軌體檢、估值卡、F-Score、價位、名單）＋畫圖底稿，壓成一個 zip。"
+                   "內附 README 說明口徑；數字都是本系統產出，不是官方或建議。")
+        if st.button("準備數據包", key=f"_pack_btn_{code}"):
+            st.session_state["_pack_code"] = code
+        _kit_files = None
+        if st.session_state.get("_pack_code") == code:
+            try:
+                _kit_files = _stock_pack_files(code, str(_taipei_today()))
+            except Exception as e:  # noqa: BLE001
+                st.warning(f"數據包組不出來：{type(e).__name__}: {e}")
+        ai_kit_view.render_kit(code, _kit_files)
+
+
 def _stock_page() -> None:
     import stockcharts as ch
+    import bundle_data as bd
     st.header("個股查詢", anchor="top")
     _disclaimer()     # 頁首說明移到頁尾（2026-10-29：讓手機第一屏就看得到估值速覽）
     st.markdown("**股票代號**")
@@ -2625,18 +2641,12 @@ def _stock_page() -> None:
         _disclaimer()
         return
 
-    with st.expander("🤖 AI 分析師報告（數據包＋技能＋說明書）"):
-        st.caption("股市雷達對這檔的分析（四軌體檢、估值卡、F-Score、價位、名單）＋畫圖底稿，壓成一個 zip。"
-                   "內附 README 說明口徑；數字都是本系統產出，不是官方或建議。")
-        if st.button("準備數據包", key=f"_pack_btn_{code}"):
-            st.session_state["_pack_code"] = code
-        _kit_files = None
-        if st.session_state.get("_pack_code") == code:
-            try:
-                _kit_files = _stock_pack_files(code, str(_taipei_today()))
-            except Exception as e:  # noqa: BLE001
-                st.warning(f"數據包組不出來：{type(e).__name__}: {e}")
-        ai_kit_view.render_kit(code, _kit_files)
+    # 已下市（名冊 listed=False）：頂端標明，不給估值／價位／認證／數據包，只留歷史圖表。
+    delisted = bd.delisted_note(code, bd.listing_status(code))
+    if delisted:
+        st.error(delisted)
+    else:
+        _ai_pack_block(code)
 
     name = code       # 圖表標題用
     stock_name = ((_factor_row("value", code) or _factor_row("deposit", code) or {}).get("name")
@@ -2650,14 +2660,15 @@ def _stock_page() -> None:
         st.caption((_sx or _ox) + "　—　" + _active_legend(_aflags))
 
     card, inputs = None, {}
-    try:
-        card, inputs = _valuation_block(d, f"{code} {stock_name}".strip(), code)
-    except Exception as e:  # noqa: BLE001  試算掛掉不連累下面的圖
-        st.warning(f"估值速覽算不出來：{type(e).__name__}: {e}")
-    try:
-        _buffett_block(code)
-    except Exception as e:  # noqa: BLE001  認證區掛掉不連累下面的圖
-        st.warning(f"股神認證顯示失敗：{type(e).__name__}: {e}")
+    if not delisted:
+        try:
+            card, inputs = _valuation_block(d, f"{code} {stock_name}".strip(), code)
+        except Exception as e:  # noqa: BLE001  試算掛掉不連累下面的圖
+            st.warning(f"估值速覽算不出來：{type(e).__name__}: {e}")
+        try:
+            _buffett_block(code)
+        except Exception as e:  # noqa: BLE001  認證區掛掉不連累下面的圖
+            st.warning(f"股神認證顯示失敗：{type(e).__name__}: {e}")
 
     if not d["px"].empty:
         end = pd.Timestamp(pd.to_datetime(d["px"]["date"]).max())

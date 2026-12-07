@@ -231,6 +231,36 @@ def company_basic(code: str) -> dict | None:
         return None
 
 
+def listing_status(code: str) -> dict | None:
+    """名冊（universe.parquet）裡這檔的上市狀態：`{"listed", "last_close_date", "name"}`。
+
+    名冊沒這檔、缺 `listed` 欄（舊 schema）或讀取失敗回 None——呼叫端一律當「上市中」處理，
+    只有明確 `listed == False` 才標已下市。
+    """
+    try:
+        u = _read("universe.parquet", code, False,
+                  ["ticker", "stock_name", "listed", "last_close_date"])
+        if u.empty or "listed" not in u.columns or pd.isna(u.iloc[0]["listed"]):
+            return None
+        row = u.iloc[0]
+        return {"listed": bool(row["listed"]),
+                "last_close_date": pd.to_datetime(row.get("last_close_date"), errors="coerce"),
+                "name": str(row.get("stock_name") or "")}
+    except Exception:
+        return None
+
+
+def delisted_note(code: str, status: dict | None) -> str:
+    """已下市股票的頂端提示；上市中、或名冊查不到（status=None）回空字串。"""
+    if not status or status.get("listed") is not False:
+        return ""
+    last = status.get("last_close_date")
+    when = f"，最後成交日 {pd.Timestamp(last):%Y-%m-%d}" if pd.notna(last) else ""
+    who = f"{code} {status.get('name') or ''}".strip()
+    return (f"⚠️ {who} 已下市{when}。以下是下市前的歷史資料，"
+            "不提供估值、價位判斷與數據包。")
+
+
 def financials(code: str) -> pd.DataFrame:
     """income ∪ balance ∪ cashflow，對齊 period_end。"""
     inc = _read("income.parquet", code, False)
