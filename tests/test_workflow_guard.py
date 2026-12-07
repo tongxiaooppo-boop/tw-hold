@@ -64,7 +64,7 @@ def test_run區塊bash語法(tmp_path):
     if not bash:
         pytest.skip("找不到 bash")
     n = 0
-    for name in ALL_WFS:
+    for name in sorted(p.name for p in WF.glob("*.yml")):   # T-113：全部 workflow（2026-12-07）
         for jname, job in _load(name)["jobs"].items():
             for i, step in enumerate(job["steps"]):
                 run = step.get("run")
