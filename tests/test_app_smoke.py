@@ -520,3 +520,41 @@ def test_代號連結沒有分頁資訊時不帶來源():
     sys.path.insert(0, "app")
     import streamlit_app as app
     assert app._code_href("2330") == "?code=2330"
+
+
+@pytest.mark.parametrize("frm", ["估值排行", "主動式 ETF"])
+def test_連結帶來源進站後能返回(frm):
+    """整條路：?code=&from= 進站 → 個股頁有返回鈕、兩個參數清掉 → 按返回回到來源分頁，再 rerun 不被導回個股頁。"""
+    at = AppTest.from_file(REPO_APP, default_timeout=30)
+    at.query_params["code"] = "2330"
+    at.query_params["from"] = frm
+    at.run()
+    assert not at.exception
+    assert at.session_state["_nav"] == "個股查詢" and at.session_state["_stock_from"] == frm
+    assert "code" not in at.query_params and "from" not in at.query_params
+    assert at.button(key="_stock_back").label == f"← 回{frm}"
+    at.button(key="_stock_back").click().run()
+    assert at.session_state["_nav"] == frm and "_stock_from" not in at.session_state
+    at.run()
+    assert at.session_state["_nav"] == frm
+
+
+@pytest.mark.parametrize("frm", ["不存在的分頁", "個股查詢", ""])
+def test_連結來源不合法就沒有返回鈕(frm):
+    at = AppTest.from_file(REPO_APP, default_timeout=30)
+    at.query_params["code"] = "2330"
+    if frm:
+        at.query_params["from"] = frm
+    at.run()
+    assert at.session_state["_nav"] == "個股查詢" and "_stock_from" not in at.session_state
+    assert "from" not in at.query_params
+    assert not [b for b in at.button if b.key == "_stock_back"]
+
+
+def test_手動離開個股頁就清掉來源():
+    at = AppTest.from_file(REPO_APP, default_timeout=30)
+    at.query_params["code"] = "2330"
+    at.query_params["from"] = "價值"
+    at.run()
+    at.radio(key="_nav").set_value("定存").run()
+    assert "_stock_from" not in at.session_state
