@@ -39,7 +39,7 @@ A-PE
 - 基準 EPS：cyclical 或 peak_block(cls) → min(近 4 季, eps_avg(q, 12)) 名稱 BASE_LOW（eps_avg 為 None 或 ≤0
   → 近 4 季、名稱 BASE_TTM，notes 加 NOTE_AVG_NA）；其餘 → 近 4 季，BASE_TTM。cyclical 或 peak 另給 eps_3y_avg＝eps_avg(q, 12)
   （畫面三價旁並列「3 年平均 Y；近 4 季 Z」；使用者 11/2：基準旁不列 5 年平均。
-  11/21 另在 EPS 卡加「近 5 年 EPS」小表＋平均，只顯示、不當基準，見 eps_years()）。
+  11/21 另在 EPS 卡加「近 5 年 EPS」小表＋平均，只顯示、不當基準，見 eps_years()；2026-12-07 另可展開近 10 年，放 eps_years["long"]）。
 - prices＝three_prices(基準, stats)；raw P20 ≥ cap → cheap／fair／dear 皆 None、position="na"、notes 加 NOTE_CAP_FLAT、
   buy_range None。
 - fwd_prices（只在：非 cyclical、非 peak、前瞻可用、前瞻季≠近 4 季季別、前瞻 EPS ≥ EPS_MIN、
@@ -62,7 +62,7 @@ position：A 層 multiples.classify_position 同規則（price < cheap → cheap
   eps_3y_avg(float|None), price_note(str|None：沒有三價時放在三價位置的短句，見 price_note()), quality{cfo_ni, accrual}, status(summarize 結果), notes(list[str]), version
   P4 新增：nonop_hist(list，nonop_rows)、nonop_median(float|None，eps_windows.nonop_median)、fwd_note(str|None，fwd_note())、
   revision["last_event"]（rev_hist 最後一列 event，無 → None）、buy_range 多 where／gap（buy_where()）
-  2026-11-21 新增：eps_years（dict|None，見 eps_years()：近 5 個完整年度 EPS 與平均，只顯示、不進任何價格計算）
+  2026-11-21 新增：eps_years（dict|None，見 eps_years()：近 5 個完整年度 EPS 與平均，只顯示、不進任何價格計算；2026-12-07 多 long＝近 10 年版或 None）
   2026-12-06 新增：nonop_flag、no_gross、bvps_basis
 prices／fwd_prices dict：{cheap, fair, dear, base, base_name, metric("pe"|"pe_fwd"|"pb"), mults(tuple 截斷後),
   raw_mults(tuple), capped(bool), cap(float|None), n_valid, n_loss, window("YYYY-MM～YYYY-MM")}
@@ -132,6 +132,7 @@ def _end_mean(q, col):
 
 CARD_VERSION = "card-v4-val2"
 EPS_YEARS = 5   # 估值卡「近 5 年 EPS」年數（使用者 2026-11-21）
+EPS_YEARS_LONG = 10   # 估值卡可展開的「近 10 年 EPS」年數（使用者 2026-12-07）
 Q_COLS = ["revenue", "gross_profit", "op_income", "pretax_income", "net_income", "ni_parent", "eps",
           "capital_stock", "equity_parent", "total_assets", "ocf"]
 TIERS = ("A", "B", "C", "D")
@@ -629,14 +630,8 @@ def event_label(e: dict) -> tuple[str, str] | None:
     return ("配股", "+" + _pct(m - 1))
 
 
-def eps_years(q: pd.DataFrame, asof: pd.Timestamp, ticker: str | None = None, n: int = EPS_YEARS) -> dict | None:
-    """近 n 個完整年度 EPS（由舊到新）與平均。年度 EPS＝該年 4 季 EPS 都有限時的合計，否則 None；
-    avg＝有值年度的平均，n_used＝有值年數（0 → 整個回 None）。EPS 用 q 的口徑（loader 已還原到最新股數）。
-    只顯示，不拿來算任何價格。回傳 {years: [{year, eps, eps_raw, event}], avg, avg_raw, n_used, first, last, after}；
-    eps_raw／avg_raw＝同樣規則用 q["eps_raw"]（當年公布值，未還原；沒有這欄 → 全 None）；
-    event＝該年股數事件，每筆兩行「名稱／股數變化」，多筆再換行接（無 → None）；after＝last 年之後到 asof 的事件
-    （"26/08 配股+7%"、"26/09 現金減資（不還原）"，多筆用「、」接，無 → None）。"""
-    q = _quarters(q)
+def _eps_block(q: pd.DataFrame, asof: pd.Timestamp, ticker: str | None, n: int) -> dict | None:
+    """eps_years 與 long 共用：近 n 個完整年度（由舊到新）的 EPS、事件、平均；沒有任何年度有值 → None。"""
     last = eps_last_year(asof)
     years = list(range(last - n + 1, last + 1))
     periods = q["period_end"].dt.to_period("Q")
@@ -666,6 +661,28 @@ def eps_years(q: pd.DataFrame, asof: pd.Timestamp, ticker: str | None = None, n:
     got_raw = [r["eps_raw"] for r in rows if r["eps_raw"] is not None]
     return dict(years=rows, avg=float(np.mean(got)), avg_raw=float(np.mean(got_raw)) if got_raw else None,
                 n_used=len(got), first=years[0], last=last, after="、".join(after) or None)
+
+
+def eps_years(q: pd.DataFrame, asof: pd.Timestamp, ticker: str | None = None, n: int = EPS_YEARS) -> dict | None:
+    """近 n 個完整年度 EPS（由舊到新）與平均。年度 EPS＝該年 4 季 EPS 都有限時的合計，否則 None；
+    avg＝有值年度的平均，n_used＝有值年數（0 → 整個回 None）。EPS 用 q 的口徑（loader 已還原到最新股數）。
+    只顯示，不拿來算任何價格。回傳 {years: [{year, eps, eps_raw, event}], avg, avg_raw, n_used, first, last, after, long}；
+    eps_raw／avg_raw＝同樣規則用 q["eps_raw"]（當年公布值，未還原；沒有這欄 → 全 None）；
+    event＝該年股數事件，每筆兩行「名稱／股數變化」，多筆再換行接（無 → None）；after＝last 年之後到 asof 的事件
+    （"26/08 配股+7%"、"26/09 現金減資（不還原）"，多筆用「、」接，無 → None）。
+    long＝近 EPS_YEARS_LONG（10）年版 {years, avg, avg_raw, n_used, first, last}（規則同上、不含 after／long），
+    供畫面「展開近 10 年」；更早那 5 年（long["years"][:5]）eps 全 None → long＝None。"""
+    q = _quarters(q)
+    out = _eps_block(q, asof, ticker, n)
+    if out is None:
+        return None
+    long = _eps_block(q, asof, ticker, EPS_YEARS_LONG)
+    if long is not None:
+        long.pop("after")
+        if all(r["eps"] is None for r in long["years"][:EPS_YEARS_LONG - n]):
+            long = None
+    out["long"] = long
+    return out
 
 
 def eps_avg(q: pd.DataFrame, n: int) -> float | None:

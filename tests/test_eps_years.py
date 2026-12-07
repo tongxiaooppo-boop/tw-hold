@@ -150,3 +150,63 @@ def test_之後只有現金減資_小字不寫已計入(monkeypatch):
     monkeypatch.setitem(vc.ca.SPLITS, "9999", [dict(date="2026-09-01", type="cap_reduction", m=None, pf=0.9)])
     v = vv.card_view(_card(vc.eps_years(_with_raw(_q(2019, 2026)), pd.Timestamp("2026-11-22"), "9999")), "9999 測試", None)
     assert v.eps.years_note == "舊年度已按現在股數換算（只換算配股、減資、分割）；之後：26/09 現金減資（不還原）"
+
+
+_ASOF = "2026-11-22"
+
+
+def test_十年_齊全():
+    r = vc.eps_years(_q(2014, 2026), _ASOF)
+    assert len(r["years"]) == 5 and [y["year"] for y in r["years"]] == [2021, 2022, 2023, 2024, 2025]
+    assert r["avg"] == pytest.approx(40.0)
+    lg = r["long"]
+    assert len(lg["years"]) == 10 and [y["year"] for y in lg["years"]] == list(range(2016, 2026))
+    assert lg["n_used"] == 10 and lg["first"] == 2016 and lg["last"] == 2025
+    assert lg["avg"] == pytest.approx(30.0)
+    assert "long" not in lg and "after" not in lg
+
+
+def test_十年_更早沒資料就不給():
+    r = vc.eps_years(_q(2021, 2025), _ASOF)
+    assert r["long"] is None and r["n_used"] == 5
+
+
+def test_十年_部分年度():
+    lg = vc.eps_years(_q(2019, 2025), _ASOF)["long"]
+    assert lg["n_used"] == 7
+    assert [y["eps"] for y in lg["years"] if y["year"] in (2016, 2017, 2018)] == [None, None, None]
+    assert lg["avg"] == pytest.approx(16.0)
+
+
+def test_十年_畫面表():
+    v = vv.card_view(_card(vc.eps_years(_q(2014, 2026), _ASOF)), "1234 測試", None)
+    m = v.eps.years_more
+    assert m.headers == ("16", "17", "18", "19", "20", "10 年平均")
+    assert m.title == "更早 5 年 EPS（元）" and len(m.rows) == 1 and m.rows[0][-1] == vv.fmt_eps(30.0)
+    assert v.eps.years_table.headers == ("21", "22", "23", "24", "25", "平均")
+
+
+def test_十年_畫面表_部分年度():
+    v = vv.card_view(_card(vc.eps_years(_q(2019, 2025), _ASOF)), "1234 測試", None)
+    assert v.eps.years_more.headers[-1] == "7 年平均"
+
+
+def test_十年_舊卡沒有long():
+    ey = vc.eps_years(_q(2014, 2026), _ASOF)
+    del ey["long"]
+    v = vv.card_view(_card(ey), "1234 測試", None)
+    assert v.eps.years_more is None and v.eps.years_more_raw is None
+
+
+def test_十年_實際口徑():
+    v = vv.card_view(_card(vc.eps_years(_with_raw(_q(2014, 2026)), _ASOF)), "1234 測試", None)
+    assert v.eps.years_more_raw is not None and v.eps.years_more_raw.headers == v.eps.years_more.headers
+    v2 = vv.card_view(_card(vc.eps_years(_q(2014, 2026), _ASOF)), "1234 測試", None)
+    assert v2.eps.years_more_raw is None
+
+
+def test_十年_更早年度有事件補小字(monkeypatch):
+    monkeypatch.setitem(vc.ca.SPLITS, "9999", [dict(date="2017-08-01", type="ex_both", m=1.1)])
+    v = vv.card_view(_card(vc.eps_years(_q(2014, 2026), _ASOF, "9999")), "9999 測試", None)
+    assert len(v.eps.years_more.rows) == 2
+    assert v.eps.years_note == "舊年度已按現在股數換算（只換算配股、減資、分割）"

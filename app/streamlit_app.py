@@ -2120,12 +2120,19 @@ def _valuation_block(d: dict, label: str = "", code: str = "", full: bool = True
                 st.markdown(f'<div class="val-eps-row"><div><b>{_esc(title)}</b><div class="val-sub">{_esc(sub)}</div></div><strong>{_esc(value)}</strong></div>', unsafe_allow_html=True)
             if v.eps.years_table is not None:
                 table, note = v.eps.years_table, v.eps.years_note
+                basis_raw = False
                 if v.eps.years_table_raw is not None:   # 還原／實際切換（使用者 2026-11-21）
                     basis = st.segmented_control("EPS 口徑", ["還原", "實際"], default="還原",
                                                  key="_eps_years_basis", label_visibility="collapsed") or "還原"
                     if basis == "實際":
                         table, note = v.eps.years_table_raw, v.eps.years_note_raw
+                        basis_raw = True
                 _view_table(table)
+                more = getattr(v.eps, "years_more", None)
+                if more is not None:
+                    more_raw = getattr(v.eps, "years_more_raw", None)
+                    with st.expander("展開近 10 年"):
+                        _view_table(more_raw if (basis_raw and more_raw is not None) else more)
                 if note:
                     st.markdown(f'<p class="val-sub">{_esc(note)}</p>', unsafe_allow_html=True)
             st.markdown(f"**{v.eps.growth_label}**")

@@ -171,6 +171,8 @@ class EpsCard:
     years_note: str | None = None              # 表下小字：已按現在股數換算（＋之後的股數事件）
     years_table_raw: VTable | None = None      # 同上但用當年公布值（「實際」切換；沒有 eps_raw → None）
     years_note_raw: str | None = None
+    years_more: VTable | None = None           # 「展開近 10 年」：更早 5 年＋10 年平均（2026-12-07；沒有 long → None）
+    years_more_raw: VTable | None = None
 
 
 @dataclass(frozen=True)
@@ -313,7 +315,7 @@ def card_view(card: dict, label: str, meta: Optional[dict]) -> CardView:
                 if nf.get("high_q"):
                     sub += f"；⚠ {'、'.join(nf['high_q'])} ≥30%，EPS 可能來自業外"
                 kv.append((NONOP_LABEL, sub, fmt_pct(nf["share"], False)))
-        years_table = years_note = years_table_raw = years_note_raw = None
+        years_table = years_note = years_table_raw = years_note_raw = years_more = years_more_raw = None
         ey = card.get("eps_years")   # 舊卡沒有這欄 → 不顯示（app 部署可能比資料快）
         if ey and ey.get("years"):
             # 使用者 11/21：年份只留後兩碼、不要一堆字；平均只出現在最後一格（不另列 kv）
@@ -335,6 +337,25 @@ def card_view(card: dict, label: str, meta: Optional[dict]) -> CardView:
                                           + (fmt_eps(ey["avg_raw"]),),) + events)
                 years_note_raw = "當年公布值（同財經網站）" + ("，配股前後不能直接比" if events or ey.get("after") else "") + (
                     f"；之後：{ey['after']}" if ey.get("after") else "")
+            lg = ey.get("long")   # 舊卡沒有 long → 不顯示
+            if lg and lg.get("years"):
+                older = lg["years"][:5]
+                lheads = tuple(str(r["year"])[-2:] for r in older) + (
+                    "10 年平均" if lg["n_used"] == 10 else f"{lg['n_used']:d} 年平均",)
+                lev = ()
+                if any(r.get("event") for r in older):
+                    lev = (tuple(r.get("event") or "" for r in older) + ("",),)
+                ltitle = "更早 5 年 EPS（元）"
+                years_more = VTable(ltitle, "strip", lheads,
+                                    (tuple(fmt_eps(r["eps"]) for r in older) + (fmt_eps(lg["avg"]),),) + lev)
+                if lg.get("avg_raw") is not None:
+                    years_more_raw = VTable(ltitle, "strip", lheads,
+                                            (tuple(fmt_eps(r.get("eps_raw")) for r in older)
+                                             + (fmt_eps(lg["avg_raw"]),),) + lev)
+                if lev and not (events or ey.get("after")):
+                    years_note = "舊年度已按現在股數換算（只換算配股、減資、分割）"
+                    if years_note_raw is not None:
+                        years_note_raw += "，配股前後不能直接比"
         growth = []
         for r in card.get("growth", []):
             key = r["key"]
@@ -353,7 +374,7 @@ def card_view(card: dict, label: str, meta: Optional[dict]) -> CardView:
                 rev_text = "見試算細節"   # 前瞻含未公布月份的推估營收，只放展開區（使用者 2026-11-08）
             growth.append((period, rev_text, eps_text))
         eps_card = EpsCard(tuple(kv), "年增率（對去年同期）", VTable(None, "grid", ("期間", "營收", "EPS"), tuple(growth)),
-                           years_table, years_note, years_table_raw, years_note_raw)
+                           years_table, years_note, years_table_raw, years_note_raw, years_more, years_more_raw)
     return CardView(full, coverage_line(meta), asof_line(card), price, eps_card, pins)
 
 
