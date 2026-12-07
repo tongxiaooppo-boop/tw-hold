@@ -389,10 +389,15 @@ def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | Non
 
     def qf():
         fin = bd.financials(code)
-        q = quarterly_factors(fin)
+        try:
+            cls = next((x for x in json.loads((DER / "stock_class.json").read_text(encoding="utf-8"))["stocks"]
+                        if x["ticker"] == code), None)
+        except Exception:  # noqa: BLE001
+            cls = None
+        q = _vi.stock_qf(fin, cls)
         q = q.drop(columns=["ticker"], errors="ignore")
         q["period_end"] = pd.to_datetime(q["period_end"]).dt.strftime("%Y-%m-%d")
-        put("basis/qf.csv", q, "factors.quarterly_factors(bundle_data.financials)；與個股頁 _stock_data 的 qf 相同呼叫（未傳 fin_tickers）", QF_ZH, "period_end",
+        put("basis/qf.csv", q, "factors.quarterly_factors(bundle_data.financials)；與個股頁 _stock_data 的 qf 相同呼叫（金融業傳 fin_tickers，ttm_fcf 留空）", QF_ZH, "period_end",
             "現金流單季＝年初累計相鄰季差分；cash_carried 為 True 表示該季現金流沿用前一季；金融業 FCF 無意義；未列中文的欄名同 factors.py")
     try:
         qf()

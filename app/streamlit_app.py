@@ -28,6 +28,7 @@ for _p in (str(REPO), str(REPO / "app")):
 
 from app import ai_kit_view, etf_view, feature_view, refresh_window, report_view, stock_pack, swing_v2_view, val_inputs, val_view
 from screener import river, val_card
+from screener.classify import is_financial_cls
 
 LOCAL_ADVANCED = bool(os.environ.get("FINMIND_TOKEN")) or (REPO / ".env").exists()
 
@@ -1826,7 +1827,6 @@ def _stock_data(code: str) -> dict:
     一張表炸掉會連累四軌全滅（2026-09-11 修）。
     """
     import bundle_data as bd
-    from factors.factors import quarterly_factors
     errs: list[str] = []
 
     def _g(fn, *a):
@@ -1839,7 +1839,7 @@ def _stock_data(code: str) -> dict:
     px, per, fin = _g(bd.prices, code), _g(bd.per_history, code), _g(bd.financials, code)
     div, rev, chp = _g(bd.dividends, code), _g(bd.revenue, code), _g(bd.chips, code)
     mgn = _g(bd.margin, code)
-    qf = _g(quarterly_factors, fin) if not fin.empty else fin
+    qf = _g(val_inputs.stock_qf, fin, _stock_class(code)) if not fin.empty else fin
     return {"px": px, "per": per, "fin": fin, "div": div, "qf": qf, "rev": rev,
             "chips": chp, "margin": mgn, "mh": _g(val_inputs.load_mh, code), "_errs": errs}
 
@@ -2708,7 +2708,7 @@ def _stock_page() -> None:
         c3, c4 = st.columns(2)
         _chart(ch.roe_trend, d["qf"], name, target=c3)
         _chart(ch.balance_health, d["qf"], name, target=c4)
-        _chart(ch.cashflow, d["qf"], name)
+        _chart(ch.cashflow, d["qf"], name, is_financial_cls(_stock_class(code)))
 
     if not d["div"].empty:
         _chart(ch.dividends_chart, d["div"], name)

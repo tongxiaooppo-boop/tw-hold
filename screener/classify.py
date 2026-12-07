@@ -978,3 +978,8 @@ def _cagr5_ok(listed_q: int, c5: float) -> bool:
     if listed_q >= GROWTH_CAGR5_REQ_Q:
         return bool(pd.notna(c5) and c5 >= GROWTH_REV_CAGR5)
     return bool(pd.isna(c5) or c5 >= GROWTH_REV_CAGR5)
+
+
+def is_financial_cls(cls: dict | None) -> bool:
+    """stock_class.json 的單檔項目是不是金融業（industry_group 或 type 為 "financial"）。None → False。"""
+    return cls is not None and (cls.get("industry_group") == "financial" or cls.get("type") == "financial")

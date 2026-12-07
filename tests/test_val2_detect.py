@@ -199,3 +199,44 @@ def test_share_mismatch_uses_capital_net():
     q["capital_net"] = np.nan     # NaN 不退回 capital_stock
     c2 = {c.name: c for c in dt.share_checks("9999", q, ASOF)}["股數對不上"]
     assert c2.level == "unchecked"
+
+
+# ── report_pending（一般公司／非金控金融過期限）──
+
+def _fq(*periods):
+    return pd.DataFrame({"ticker": "8476", "period_end": pd.to_datetime(list(periods)), "eps": 1.0})
+
+
+_Q2 = ("2025-09-30", "2025-12-31", "2026-03-31", "2026-06-30")
+
+
+def test_財報未到_一般公司過期限():
+    c = dt.report_pending("8476", _fq(*_Q2), T("2026-12-07"))
+    assert c is not None and c.level == "warn" and c.name == "財報未到" and c.group == "data"
+    assert c.why == "2026Q3 財報已過法定期限 11/14 還沒進來，目前用到 2026Q2"
+
+
+def test_財報未到_期限當天不報():
+    assert dt.report_pending("8476", _fq(*_Q2), T("2026-11-14")) is None
+
+
+def test_財報未到_已有新季():
+    assert dt.report_pending("8476", _fq(*_Q2, "2026-09-30"), T("2026-12-07")) is None
+
+
+def test_財報未到_非金控金融():
+    q = _fq(*_Q2)
+    assert dt.report_pending("6020", q, T("2026-11-20"), financial=True) is None
+    c = dt.report_pending("6020", q, T("2026-12-07"), financial=True)
+    assert c is not None and c.why == "2026Q3 財報已過法定期限還沒進來，目前用到 2026Q2"
+
+
+def test_財報未到_金控沿用舊函式():
+    q = _fq(*_Q2).assign(ticker="2881")
+    a = dt.report_pending("2881", q, T("2026-11-29"), financial=True)
+    b = dt.holdco_pending("2881", q, T("2026-11-29"))
+    assert a is not None and a.why == b.why
+
+
+def test_財報未到_沒有eps():
+    assert dt.report_pending("8476", pd.DataFrame(), T("2026-12-07")) is None

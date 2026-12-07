@@ -226,16 +226,19 @@ def margins(qf: pd.DataFrame, name: str) -> go.Figure:
     return _style(fig, f"{name} 三率（%，近{_span_years(d['period_end'])}年）", 360)
 
 
-def cashflow(qf: pd.DataFrame, name: str) -> go.Figure:
+def cashflow(qf: pd.DataFrame, name: str, financial: bool = False) -> go.Figure:
     d = qf.tail(QUARTERS_LOOKBACK).copy()
     d["fcf"] = d["ocf_net"].fillna(d["ocf"]) - d["capex"].abs()
-    fig = go.Figure([
+    traces = [
         go.Bar(x=d["period_end"], y=d["ocf_net"].fillna(d["ocf"]) / 1e8, name="營運現金流"),
         go.Bar(x=d["period_end"], y=-d["capex"].abs() / 1e8, name="資本支出"),
-        go.Scatter(x=d["period_end"], y=d["fcf"] / 1e8, name="自由現金流", line=dict(width=2)),
-    ])
+    ]
+    if not financial:
+        traces.append(go.Scatter(x=d["period_end"], y=d["fcf"] / 1e8, name="自由現金流", line=dict(width=2)))
+    fig = go.Figure(traces)
     fig.update_layout(barmode="relative")
-    return _style(fig, f"{name} 現金流（億元，近{_span_years(d['period_end'])}年）", 360)
+    tail = "；金融業不看自由現金流" if financial else ""
+    return _style(fig, f"{name} 現金流（億元，近{_span_years(d['period_end'])}年{tail}）", 360)
 
 
 def dividends_chart(div: pd.DataFrame, name: str) -> go.Figure:

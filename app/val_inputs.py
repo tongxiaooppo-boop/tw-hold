@@ -56,6 +56,18 @@ def quarterly(inc: pd.DataFrame, bal: pd.DataFrame, cf: pd.DataFrame) -> pd.Data
     return q
 
 
+def stock_qf(fin: pd.DataFrame, cls: dict | None) -> pd.DataFrame:
+    """個股頁與數據包共用：quarterly_factors(fin)；cls 是金融業就傳 fin_tickers＝fin 的全部 ticker
+    （金融業 ttm_fcf 留空）。fin 空 → 原樣回傳。"""
+    from factors.factors import quarterly_factors
+    from screener.classify import is_financial_cls
+    if fin is None or fin.empty:
+        return fin
+    if is_financial_cls(cls):
+        return quarterly_factors(fin, fin_tickers=set(fin["ticker"]))
+    return quarterly_factors(fin)
+
+
 def load_mh(code: str, derived: Path = DERIVED) -> pd.DataFrame:
     """multiples_hist.parquet 中該檔的列（pyarrow filters 篩 ticker，不整檔讀進記憶體）；檔不存在或沒有該檔 → 空 DataFrame
     （欄位＝multiples_self.HIST_COLUMNS）。"""

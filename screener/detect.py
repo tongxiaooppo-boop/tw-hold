@@ -178,6 +178,38 @@ def holdco_pending(ticker: str, q: pd.DataFrame, asof: pd.Timestamp) -> Check | 
     return Check("data", "財報未到", "warn", None, why)
 
 
+def report_pending(ticker: str, q: pd.DataFrame, asof: pd.Timestamp, financial: bool = False) -> Check | None:
+    """新一季財報過了法定期限還沒進來 → data 組 warn，名稱「財報未到」。
+    - ticker（去後綴）在 ca.HOLDCO → 直接回傳 holdco_pending(ticker, q, asof)。
+    - P＝q 裡 eps 有限值的最新一季；N＝P 的下一季。q 空、沒有 eps 欄或沒有有限值 → None。
+    - 非金融：asof ≤ ca.report_deadline(N 季末) → None；
+      否則 why＝f"{N} 財報已過法定期限 {M}/{D} 還沒進來，目前用到 {P}"（M/D 不補零）。
+    - 金融（非金控；銀行、證券、保險各自期限不同，這裡不分）：asof ≤ ca.holdco_deadline(N 季末) → None；
+      否則 why＝f"{N} 財報已過法定期限還沒進來，目前用到 {P}"（不寫日期）。
+    - N、P 寫成 "2026Q3" 格式。"""
+    if str(ticker).split(".")[0] in ca.HOLDCO:
+        return holdco_pending(ticker, q, asof)
+    if q is None or q.empty or "eps" not in q.columns:
+        return None
+    d = q[np.isfinite(pd.to_numeric(q["eps"], errors="coerce"))]
+    if d.empty:
+        return None
+    p = pd.to_datetime(d["period_end"]).max().to_period("Q")
+    n = p + 1
+    n_end = n.end_time.normalize()
+    asof = pd.Timestamp(asof)
+    if financial:
+        if asof <= ca.holdco_deadline(n_end):
+            return None
+        why = f"{n} 財報已過法定期限還沒進來，目前用到 {p}"
+    else:
+        rd = ca.report_deadline(n_end)
+        if asof <= rd:
+            return None
+        why = f"{n} 財報已過法定期限 {rd.month}/{rd.day} 還沒進來，目前用到 {p}"
+    return Check("data", "財報未到", "warn", None, why)
+
+
 def quarter_sanity(q: pd.DataFrame, n: int = 8, construction: bool = False) -> Check:
     """沿用 card-v2 算法（近 n 季 EPS 與歸母淨利異號、非營建營收 ≤0、毛利 > 營收；缺欄位略過該條）。
     group="data"、name="財報矛盾"；有矛盾 → warn（舊 degrade），why 沿用舊句。"""

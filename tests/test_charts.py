@@ -240,3 +240,12 @@ def test_波段法人圖跟隨所選區間():
     src = (Path(__file__).resolve().parents[1] / "app" / "streamlit_app.py").read_text(encoding="utf-8")
     assert "_chart(ch.institutional_net, chp, nm, _ago(120))" not in src
     assert "_chart(ch.institutional_net, chp, nm, _ago(_swing_days))" in src
+
+
+def test_cashflow_金融不畫自由現金流():
+    qf = _qf()
+    fin = ch.cashflow(qf, "X", financial=True)
+    assert [t.name for t in fin.data] == ["營運現金流", "資本支出"]
+    assert "金融業不看自由現金流" in fin.layout.title.text
+    nor = ch.cashflow(qf, "X")
+    assert len(nor.data) == 3 and "自由現金流" in [t.name for t in nor.data]

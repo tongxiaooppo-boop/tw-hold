@@ -16,7 +16,7 @@
 - asof：評價日（app 傳今天台北日期）。所有窗口用 live=True。
 
 決策順序（§5-1）
-  1. cls None → D「這檔不在分類母體（上市櫃且財報 ≥12 季），不做估值」；q 少於 4 季 → D「財報不足 4 季」
+  1. cls None → D「這檔不在分類母體（分類每季重建一次；新掛牌或還沒有季財報的股票要等下一次重建），不做估值」；q 少於 4 季 → D「財報不足 4 季」
   2. 算 windows＝eps_windows.windows(q, monthly, asof, live=True, financial=FIN)，
      FIN＝cls["industry_group"]=="financial" 或 type=="financial"
      checks＝detect.data_checks + share_checks + comparability_checks(cls, 採用的 stats) + estimate_checks；
@@ -77,6 +77,7 @@ import pandas as pd
 from reference import corporate_actions as ca
 from reference import share_basis as sb
 from screener import detect as dt
+from screener.classify import is_financial_cls
 from screener import eps_windows as ew
 from screener import growth as gr
 from screener import multiples_self as ms
@@ -294,7 +295,7 @@ def build_card(qf: pd.DataFrame | None, rev: pd.DataFrame | None, px: pd.DataFra
     revision = (ms.revision_streak(rev_hist) if rev_hist is not None and not rev_hist.empty
                 else dict(last_pct=None, streak=0, direction=None))
     revision["last_event"] = rev_hist.sort_values("month").iloc[-1]["event"] if rev_hist is not None and not rev_hist.empty else None
-    financial = cls is not None and (cls.get("industry_group") == "financial" or cls.get("type") == "financial")
+    financial = is_financial_cls(cls)
     actual = q[q["eps"].notna() & (financial | q["revenue"].notna())].tail(ew.NONOP_QUARTERS)
     result = dict(ok=cls is not None, tier="D", route=None, reason=None, price=price, px_date=px_date,
                   ticker=cls_data.get("ticker"), type=cls_data.get("type"),
@@ -310,7 +311,7 @@ def build_card(qf: pd.DataFrame | None, rev: pd.DataFrame | None, px: pd.DataFra
                   nonop_flag=nonop_flag(nonop_rows(q, financial)) if cls is not None and not financial and len(q) >= 4 else None,
                   no_gross=no_gross_item(q, financial) if cls is not None else False, bvps_basis=None)
     if cls is None:
-        result["reason"] = "這檔不在分類母體（上市櫃且財報 ≥12 季），不做估值"
+        result["reason"] = "這檔不在分類母體（分類每季重建一次；新掛牌或還沒有季財報的股票要等下一次重建），不做估值"
         result["price_note"] = price_note(result)
         return result
     if len(q) < 4:
@@ -321,10 +322,9 @@ def build_card(qf: pd.DataFrame | None, rev: pd.DataFrame | None, px: pd.DataFra
     construction = "construction" in ((cls.get("metrics") or {}).get("special_triggers") or [])
     windows = ew.windows(q, monthly, asof, live=True, financial=financial)
     checks = dt.data_checks(q, monthly, windows, cls, asof, financial=financial, construction=construction)
-    if financial:
-        pending = dt.holdco_pending(str(cls.get("ticker") or ""), q, asof)
-        if pending:
-            checks.append(pending)
+    pending = dt.report_pending(str(cls.get("ticker") or ""), q, asof, financial=financial)
+    if pending:
+        checks.append(pending)
     checks += dt.share_checks(str(cls.get("ticker") or ""), q, asof, basic=basic)
     checks += dt.estimate_checks(q, monthly, windows)
     status = dt.summarize(checks)
