@@ -210,3 +210,132 @@ def test_十年_更早年度有事件補小字(monkeypatch):
     v = vv.card_view(_card(vc.eps_years(_q(2014, 2026), _ASOF, "9999")), "9999 測試", None)
     assert len(v.eps.years_more.rows) == 2
     assert v.eps.years_note == "舊年度已按現在股數換算（只換算配股、減資、分割）"
+
+
+# ── 年報全年 EPS（eps_year，2026-12-07 v2）──────────────────────────
+
+from reference import corporate_actions as _ca
+
+
+def _ann(rows):
+    """rows: [(period_end, eps_year)] → 含 ticker 的假季表。"""
+    return pd.DataFrame([dict(ticker="9998", period_end=pd.Timestamp(p), eps=1.0, eps_year=v) for p, v in rows])
+
+
+def _ev(monkeypatch, date, m=1.2):
+    monkeypatch.setitem(_ca.SPLITS, "9998", [dict(date=date, type="ex_both", m=m)])
+
+
+def test_adjust_annual_eps_date_rule(monkeypatch):
+    q = _ann([("2022-12-31", 6.0), ("2023-12-31", 6.0)])
+    _ev(monkeypatch, "2023-08-01")        # 事件日在 2023 年內 → 2023 年報已用新股數；2022 年報（2023/3/31 前）舊 → ÷1.2
+    r = _ca.adjust_annual_eps(q)
+    assert r["eps_year"].tolist() == pytest.approx([5.0, 6.0])
+    _ev(monkeypatch, "2024-02-01")        # 隔年 2 月（法定期限 3/31 前）→ 2023 不動
+    assert _ca.adjust_annual_eps(q)["eps_year"].tolist() == pytest.approx([5.0, 6.0])
+    _ev(monkeypatch, "2024-07-01")        # 隔年 7 月 → 2023、2022 都 ÷1.2
+    assert _ca.adjust_annual_eps(q)["eps_year"].tolist() == pytest.approx([5.0, 5.0])
+    assert q["eps_year"].tolist() == [6.0, 6.0]   # 非破壞
+
+
+def test_adjust_annual_eps_ignores_quarter_eps(monkeypatch):
+    rows = [dict(ticker="9998", period_end=pd.Timestamp(p), eps=e, eps_year=ey) for p, e, ey in
+            [("2023-03-31", 1.0, None), ("2023-06-30", 1.0, None), ("2023-09-30", 1.0, None),
+             ("2023-12-31", -4 / 3, 2 / 1.2)]]
+    q = pd.DataFrame(rows)
+    _ev(monkeypatch, "2024-02-01")
+    r = _ca.adjust_annual_eps(q)
+    assert r["eps_year"].iloc[3] == pytest.approx(2 / 1.2)
+    assert r["eps"].tolist() == q["eps"].tolist()
+    assert r["eps_year"].iloc[:3].isna().all()
+
+
+def test_adjust_annual_eps_noop(monkeypatch):
+    q = _ann([("2022-12-31", 6.0)])
+    _ev(monkeypatch, "2024-07-01")
+    nocol = q.drop(columns="eps_year")
+    pd.testing.assert_frame_equal(_ca.adjust_annual_eps(nocol), nocol)
+    monkeypatch.setitem(_ca.SPLITS, "9998", [])
+    pd.testing.assert_frame_equal(_ca.adjust_annual_eps(q), q)
+
+
+def test_successor_panel_cut_unchanged_by_eps_year(monkeypatch):
+    from app import val_inputs
+    from reference import successors
+    monkeypatch.setitem(successors.SUCCESSORS, "7777",
+                        successors.Successor(old="6666", ratio=2.0, switch="2025-01-01", note="t"))
+
+    def mk(tk, rows, with_year):
+        d = pd.DataFrame([dict(ticker=tk, period_end=pd.Timestamp(p), eps=e) for p, e, _ in rows])
+        if with_year:
+            d["eps_year"] = [y for _, _, y in rows]
+            d["eps_year_raw"] = [y for _, _, y in rows]
+        return d
+
+    old_rows = [("2023-12-31", 4.0, 8.0), ("2024-12-31", 4.0, 8.0)]
+    new_rows = [("2024-12-31", float("nan"), 3.0), ("2025-03-31", 1.0, None), ("2025-06-30", 1.0, None)]
+    out = {}
+    for flag in (False, True):
+        monkeypatch.setattr(val_inputs, "quarterly", lambda *a, _o=mk("6666", old_rows, flag): _o)
+        bundle = type("B", (), {"read": lambda self, n, c: pd.DataFrame({"x": [1]})})()
+        out[flag] = val_inputs._successor_reader(bundle, "7777").quarterly_panel(mk("7777", new_rows, flag))
+    assert out[False]["period_end"].tolist() == out[True]["period_end"].tolist()
+    assert out[False]["ticker"].tolist() == out[True]["ticker"].tolist()
+    old = out[True][out[True]["period_end"] == pd.Timestamp("2023-12-31")].iloc[0]
+    assert old["eps_year"] == pytest.approx(4.0) and old["eps_year_raw"] == pytest.approx(4.0) and old["eps"] == pytest.approx(2.0)
+
+
+def _qa(annual: dict, eps=1.0, raw_annual=None):
+    """每年四季 eps＝1（四季加總 4）；Q4 列放 eps_year（annual: {年: 值}）。"""
+    q = _q(2019, 2026, eps=0.0)
+    q["eps"] = eps
+    q["eps_year"] = [annual.get(d.year) if d.month == 12 else None for d in q["period_end"]]
+    if raw_annual is not None:
+        q["eps_year_raw"] = [raw_annual.get(d.year) if d.month == 12 else None for d in q["period_end"]]
+    return q
+
+
+def test_eps_block_prefers_annual():
+    q = _qa({2022: 87.07}, eps=93.93 / 4)
+    y = {r["year"]: r for r in vc.eps_years(q, pd.Timestamp(_ASOF))["years"]}
+    assert y[2022]["eps"] == pytest.approx(87.07) and y[2022]["basis"] == "annual"
+
+
+def test_eps_block_falls_back_to_sum():
+    q = _qa({2022: 87.07})
+    q = q[~((q["period_end"].dt.year == 2023) & (q["period_end"].dt.quarter == 2))]   # 2023 缺季且無年報值
+    y = {r["year"]: r for r in vc.eps_years(q, pd.Timestamp(_ASOF))["years"]}
+    assert y[2021]["eps"] == pytest.approx(4.0) and y[2021]["basis"] == "sum"
+    assert y[2023]["eps"] is None and y[2023]["basis"] is None
+
+
+def test_eps_block_annual_without_four_quarters():
+    q = _qa({2023: 7.5})
+    q = q[~((q["period_end"].dt.year == 2023) & (q["period_end"].dt.quarter < 4))]
+    y = {r["year"]: r for r in vc.eps_years(q, pd.Timestamp(_ASOF))["years"]}
+    assert y[2023]["eps"] == pytest.approx(7.5) and y[2023]["basis"] == "annual"
+
+
+def test_eps_block_no_column_same_as_before():
+    r = vc.eps_years(_q(2019, 2026), pd.Timestamp(_ASOF))
+    assert [y["eps"] for y in r["years"]] == [12.0, 16.0, 20.0, 24.0, 28.0]
+    assert all(y["basis"] == "sum" for y in r["years"]) and r["avg"] == pytest.approx(20.0)
+    assert all(set(y) == {"year", "eps", "eps_raw", "event", "basis"} for y in r["years"])
+
+
+def test_eps_block_raw_basis_independent():
+    q = _with_raw(_qa({2022: 87.07}, eps=2.0), factor=1.5)
+    y = {r["year"]: r for r in vc.eps_years(q, pd.Timestamp(_ASOF))["years"]}
+    assert y[2022]["eps"] == pytest.approx(87.07) and y[2022]["eps_raw"] == pytest.approx(12.0)   # 無 eps_year_raw → 四季加總
+    q2 = _with_raw(_qa({2022: 87.07}, eps=2.0, raw_annual={2022: 90.0}), factor=1.5)
+    y2 = {r["year"]: r for r in vc.eps_years(q2, pd.Timestamp(_ASOF))["years"]}
+    assert y2[2022]["eps_raw"] == pytest.approx(90.0) and y2[2022]["eps"] == pytest.approx(87.07)
+
+
+def test_quarterly_keeps_eps_year_raw():
+    from app import val_inputs
+    inc = pd.DataFrame(dict(ticker=["9997"] * 2, period_end=pd.to_datetime(["2023-09-30", "2023-12-31"]),
+                            eps=[1.0, 2.0], eps_year=[None, 5.0]))
+    q = val_inputs.quarterly(inc, pd.DataFrame(), pd.DataFrame())
+    assert "eps_year_raw" in q.columns
+    assert q["eps_year_raw"].dropna().tolist() == [5.0] and q["eps_year"].dropna().tolist() == [5.0]

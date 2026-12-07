@@ -452,6 +452,39 @@ def adjust_eps(q: pd.DataFrame, col: str = "eps", ticker_col: str = "ticker",
     return d
 
 
+def adjust_annual_eps(q: pd.DataFrame, col: str = "eps_year", ticker_col: str = "ticker",
+                      period_col: str = "period_end",
+                      types: tuple[str, ...] | None = None,
+                      upto: pd.Timestamp | None = None) -> pd.DataFrame:
+    """年報全年 EPS（Q4 列的 `col`，當年公布值、未還原）搬到最新股本基準。只用日期規則、不看隱含股數：
+    該列 `col` 有限值時，除以所有「事件日 > report_deadline(period_end)」事件的 m 連乘
+    （事件清單與 adjust_eps 同源 `_events`）；事件日 ≤ 法定期限＝年報已用新股數（IAS 33 追溯）→ 不動。
+    非破壞性；沒有 `col` 欄、空表、沒有事件 → 原樣返回。"""
+    if q is None or q.empty or col not in q.columns or ticker_col not in q.columns             or period_col not in q.columns:
+        return q
+    tks = q[ticker_col].astype(str).str.split(".").str[0]
+    hit = [t for t in tks.unique() if _events(t, types=types, upto=upto)]
+    if not hit:
+        return q
+    d = q.copy()
+    pe_all = pd.to_datetime(d[period_col])
+    for t in hit:
+        evs = _events(t, types=types, upto=upto)
+        idx = d.index[(tks == t).to_numpy()]
+        for i in idx:
+            v = pd.to_numeric(pd.Series([d.at[i, col]]), errors="coerce").iloc[0]
+            if not np.isfinite(v) or pd.isna(pe_all.loc[i]):
+                continue
+            dl = report_deadline(pe_all.loc[i])
+            div = 1.0
+            for ts, m in evs:
+                if ts > dl:
+                    div *= m
+            if div != 1.0:
+                d.at[i, col] = v / div
+    return d
+
+
 # ── 股利 ─────────────────────────────────────────────────────────────────
 
 def adjust_dividends(div: pd.DataFrame, cols, ticker_col: str = "ticker",

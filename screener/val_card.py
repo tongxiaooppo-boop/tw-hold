@@ -39,7 +39,7 @@ A-PE
 - 基準 EPS：cyclical 或 peak_block(cls) → min(近 4 季, eps_avg(q, 12)) 名稱 BASE_LOW（eps_avg 為 None 或 ≤0
   → 近 4 季、名稱 BASE_TTM，notes 加 NOTE_AVG_NA）；其餘 → 近 4 季，BASE_TTM。cyclical 或 peak 另給 eps_3y_avg＝eps_avg(q, 12)
   （畫面三價旁並列「3 年平均 Y；近 4 季 Z」；使用者 11/2：基準旁不列 5 年平均。
-  11/21 另在 EPS 卡加「近 5 年 EPS」小表＋平均，只顯示、不當基準，見 eps_years()；2026-12-07 另加近 10 年（畫面直接顯示第二列），放 eps_years["long"]）。
+  11/21 另在 EPS 卡加「近 5 年 EPS」小表＋平均，只顯示、不當基準，見 eps_years()；2026-12-07 另加近 10 年（畫面直接顯示第二列），放 eps_years["long"]；年度值優先讀年報 eps_year，沒有才四季加總）。
 - prices＝three_prices(基準, stats)；raw P20 ≥ cap → cheap／fair／dear 皆 None、position="na"、notes 加 NOTE_CAP_FLAT、
   buy_range None。
 - fwd_prices（只在：非 cyclical、非 peak、前瞻可用、前瞻季≠近 4 季季別、前瞻 EPS ≥ EPS_MIN、
@@ -636,13 +636,23 @@ def _eps_block(q: pd.DataFrame, asof: pd.Timestamp, ticker: str | None, n: int) 
     years = list(range(last - n + 1, last + 1))
     periods = q["period_end"].dt.to_period("Q")
     rows = []
+    def annual(year, col):
+        """該年 Q4 列的年報全年值：欄存在、恰一列、有限值才算有，否則 None。"""
+        if col not in q.columns:
+            return None
+        v = pd.to_numeric(q.loc[(periods.dt.year == year) & (periods.dt.quarter == 4), col], errors="coerce")
+        return float(v.iloc[0]) if len(v) == 1 and bool(np.isfinite(v.iloc[0])) else None
+
     for year in years:
         values = q.loc[periods.dt.year == year, "eps"]
         ok = len(values) == 4 and bool(np.isfinite(values).all())
         raw = pd.to_numeric(q.loc[periods.dt.year == year, "eps_raw"], errors="coerce") if "eps_raw" in q else None
         raw_ok = raw is not None and len(raw) == 4 and bool(np.isfinite(raw).all())
-        rows.append(dict(year=year, eps=float(values.sum()) if ok else None,
-                         eps_raw=float(raw.sum()) if raw_ok else None, event=None))
+        a, a_raw = annual(year, "eps_year"), annual(year, "eps_year_raw")
+        eps = a if a is not None else (float(values.sum()) if ok else None)
+        eps_raw = a_raw if a_raw is not None else (float(raw.sum()) if raw_ok else None)
+        rows.append(dict(year=year, eps=eps, eps_raw=eps_raw, event=None,
+                         basis="annual" if a is not None else ("sum" if ok else None)))
     got = [r["eps"] for r in rows if r["eps"] is not None]
     if not got:
         return None
@@ -664,10 +674,11 @@ def _eps_block(q: pd.DataFrame, asof: pd.Timestamp, ticker: str | None, n: int) 
 
 
 def eps_years(q: pd.DataFrame, asof: pd.Timestamp, ticker: str | None = None, n: int = EPS_YEARS) -> dict | None:
-    """近 n 個完整年度 EPS（由舊到新）與平均。年度 EPS＝該年 4 季 EPS 都有限時的合計，否則 None；
+    """近 n 個完整年度 EPS（由舊到新）與平均。年度 EPS＝該年 Q4 列有年報全年值 `eps_year` 就用它（basis＝"annual"），
+    否則該年 4 季 EPS 都有限時的合計（"sum"），都沒有 None；
     avg＝有值年度的平均，n_used＝有值年數（0 → 整個回 None）。EPS 用 q 的口徑（loader 已還原到最新股數）。
-    只顯示，不拿來算任何價格。回傳 {years: [{year, eps, eps_raw, event}], avg, avg_raw, n_used, first, last, after, long}；
-    eps_raw／avg_raw＝同樣規則用 q["eps_raw"]（當年公布值，未還原；沒有這欄 → 全 None）；
+    只顯示，不拿來算任何價格。回傳 {years: [{year, eps, eps_raw, event, basis}], avg, avg_raw, n_used, first, last, after, long}；
+    eps_raw／avg_raw＝同樣規則（兩口徑各自判斷）用 q["eps_year_raw"]／q["eps_raw"]（當年公布值，未還原；沒有這欄 → 全 None）；
     event＝該年股數事件，每筆兩行「名稱／股數變化」，多筆再換行接（無 → None）；after＝last 年之後到 asof 的事件
     （"26/08 配股+7%"、"26/09 現金減資（不還原）"，多筆用「、」接，無 → None）。
     long＝近 EPS_YEARS_LONG（10）年版 {years, avg, avg_raw, n_used, first, last}（規則同上、不含 after／long），

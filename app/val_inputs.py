@@ -49,7 +49,11 @@ def quarterly(inc: pd.DataFrame, bal: pd.DataFrame, cf: pd.DataFrame) -> pd.Data
     q["disclosure_date"] = q["period_end"] + pd.Timedelta(days=1)
     if "eps" in q.columns:
         q["eps_raw"] = q["eps"]
-    return corporate_actions.adjust_eps(q)
+    q = corporate_actions.adjust_eps(q)
+    if "eps_year" in q.columns:      # 年報全年 EPS（bundle 新欄）：另走日期規則還原；沒有這欄就照舊
+        q["eps_year_raw"] = q["eps_year"]
+        q = corporate_actions.adjust_annual_eps(q)
+    return q
 
 
 def load_mh(code: str, derived: Path = DERIVED) -> pd.DataFrame:
@@ -134,6 +138,10 @@ class _successor_reader:
             return q_new
         if q_old.empty:
             return q_new
+        q_old = q_old.copy()
+        for c in ("eps_year", "eps_year_raw"):   # 不放進 per_share（會改 splice 截點），這裡先自己 ÷ ratio
+            if c in q_old.columns:
+                q_old[c] = pd.to_numeric(q_old[c], errors="coerce") / self.s.ratio
         return self.sc.splice(q_new, q_old, "period_end", self.sc.PER_SHARE_COLS + ("eps_raw",),
                               self.s.ratio, self.code)
 
