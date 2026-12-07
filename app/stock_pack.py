@@ -259,7 +259,6 @@ def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | Non
     import bundle_data as bd
     from app import checklist as cl
     from app import val_inputs as _vi
-    from factors.factors import quarterly_factors
 
     now = now or datetime.now(TPE)
     now_tpe = now.strftime("%Y-%m-%d %H:%M:%S (台北)")
@@ -387,14 +386,17 @@ def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | Non
              "net_income": "單季淨利（元）", "op_income": "單季營益（元）", "pretax_income": "單季稅前（元）", "disclosure_date": "揭露日（估計）",
              "f_score": "Piotroski F 分數（0–9）", "normalized_eps": "近 5 年年度 EPS 均值（元）"}
 
+    def _cls_entry():
+        """stock_class.json 裡這檔的項目；讀不到或沒有此股 → None。"""
+        try:
+            return next((x for x in json.loads((DER / "stock_class.json").read_text(encoding="utf-8"))["stocks"]
+                         if x["ticker"] == code), None)
+        except Exception:  # noqa: BLE001
+            return None
+
     def qf():
         fin = bd.financials(code)
-        try:
-            cls = next((x for x in json.loads((DER / "stock_class.json").read_text(encoding="utf-8"))["stocks"]
-                        if x["ticker"] == code), None)
-        except Exception:  # noqa: BLE001
-            cls = None
-        q = _vi.stock_qf(fin, cls)
+        q = _vi.stock_qf(fin, _cls_entry())
         q = q.drop(columns=["ticker"], errors="ignore")
         q["period_end"] = pd.to_datetime(q["period_end"]).dt.strftime("%Y-%m-%d")
         put("basis/qf.csv", q, "factors.quarterly_factors(bundle_data.financials)；與個股頁 _stock_data 的 qf 相同呼叫（金融業傳 fin_tickers，ttm_fcf 留空）", QF_ZH, "period_end",
@@ -543,7 +545,7 @@ def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | Non
     D = {}   # 重組 streamlit_app._stock_data 的同一個 dict（純函式版，不 import streamlit）
     px_, per_, fin_ = _g(bd.prices, code), _g(bd.per_history, code), _g(bd.financials, code)
     D.update({"px": px_, "per": per_, "fin": fin_, "div": _g(bd.dividends, code), "rev": _g(bd.revenue, code), "chips": _g(bd.chips, code),
-              "margin": _g(bd.margin, code), "qf": _g(quarterly_factors, fin_) if not fin_.empty else fin_, "mh": _g(_vi.load_mh, code)})
+              "margin": _g(bd.margin, code), "qf": _g(_vi.stock_qf, fin_, _cls_entry()) if not fin_.empty else fin_, "mh": _g(_vi.load_mh, code)})
 
     def dividend_recent():
         d = _g(bd.dividends, code)
