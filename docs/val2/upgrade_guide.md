@@ -43,8 +43,8 @@
 
 | 檔案 | 產生 | 欄位 | 備註 |
 |---|---|---|---|
-| bundle `monthly_raw_close.parquet` | tw-swing publish（合併 `fundamentals/prices_raw.parquet` 2015 起＋每日原始收盤） | `ticker`(str 裸代號), `month`(YYYY-MM), `date`(該月最後交易日), `close`(float, 原始未還原) | 實測：tw-swing `prices_raw` 只有 500 檔、停在 2026-09-02；tw-hold `prices_raw_close` 1019 檔、2020-10 起。合併後 2015-01 起 426 檔，其餘從 2020-10 起（5 年窗夠，PB 全歷史不夠） |
-| `data/reference/company_basic.parquet`（tw-hold-data） | 自建上游每日快照 | `ticker`, `asof`, `par_value`(float 元), `issued_shares`(int 股), `preferred_shares`(int), `paid_in_capital`(int 元) | 上市 `t187ap03_L`（欄名：普通股每股面額「新台幣 10.0000元」要解析數字、已發行普通股數或TDR原股發行股數、特別股、實收資本額）；上櫃 `mopsfin_t187ap03_O`（ParValueOfCommonStock、IssueShares、PreferredStock.shares、Paidin.Capital.NTDollars）。只有當天快照，**不可回填歷史** |
+| bundle `monthly_raw_close.parquet` | tw-swing publish（`scripts/build_u1b_bundle.py::_monthly_raw_close`：自建官方未還原價全歷史取每月最後交易列，不退回 FinMind） | `ticker`(str 裸代號), `month`(YYYY-MM), `date`(該月最後交易日), `close`(float, 原始未還原) | 實測 2026-12-07：2,159 檔、2015-01～2026-12，其中 1,558 檔從 2015-01 起、其餘 601 檔起始月較晚。舊寫法「合併 FinMind `prices_raw`，2015-01 起只有 426 檔」已不適用 |
+| bundle `company_basic.parquet`（tw-hold 讀 `data/upstream/company_basic.parquet`） | tw-swing `publish_bundle.yml` 把 `data/fundamentals/official_shares.parquet` 複製進 bundle（官方股數每日快照；另有 `market` 欄） | `ticker`, `asof`, `par_value`(float 元), `issued_shares`(int 股), `preferred_shares`(int), `paid_in_capital`(int 元) | 上市 `t187ap03_L`（欄名：普通股每股面額「新台幣 10.0000元」要解析數字、已發行普通股數或TDR原股發行股數、特別股、實收資本額）；上櫃 `mopsfin_t187ap03_O`（ParValueOfCommonStock、IssueShares、PreferredStock.shares、Paidin.Capital.NTDollars）。只有當天快照，**不可回填歷史** |
 | `data/derived/multiples_hist.parquet` | `build_multiples.py` | 見 4-4 | rebuild 產出 |
 | `data/derived/eps_revision.parquet` | `build_multiples.py` | `ticker`, `month`, `window`(如 "2026Q1-2026Q4"), `eps_fwd`, `n_est_q`, `event`("normal"/"roll"/"report") | 每月 10 號後一筆；上修判斷用 |
 
@@ -443,7 +443,7 @@ def yoy_revenue(cur: float | None, prev: float | None) -> Growth: ...
 | 歷史重建是近似 | 用推定可見日與今天的更正版資料 |
 | 前瞻未經驗證 | 規則沒有回測 |
 | 存活者偏差 | 母體沒有下市股 |
-| PB 全歷史 | 約 590 檔原始價只從 2020-10 起 |
+| PB 全歷史 | 限制已解除（2026-12-07 實測）：原始月收盤改用自建官方全歷史，2,159 檔中 1,558 檔從 2015-01 起 |
 | 試算排除一次性業外 | 用業外中位數，大額一次性損益不會反映 |
 
 ## 14. 實作陷阱（11/2 程式與資料掃描，詳見 `bugs_ledger.md`）
@@ -461,7 +461,7 @@ def yoy_revenue(cur: float | None, prev: float | None) -> Growth: ...
 | T-9 | 金融股不建 `eps` 欄，畫面連已公布 EPS 都沒有 | `eps.reported` 對所有股票都填 |
 | T-10 | 舊引擎 `va.estimate()` 在新卡片例外保護之前執行 | 兩引擎分開 try；改版後畫面不依賴舊引擎成功 |
 | T-11 | `cap_reduction` 有 177 筆 m=None | 實作前先查清楚（現金減資／彌補虧損），能補 m 的補；補不了的按 4-2 剔除區間 |
-| T-12 | 2015～2020 原始收盤只有約 426 檔 | PB 全歷史不足的股票照實用現有月份；要補請用 TWSE／TPEx 歷史月表另開工作 |
+| T-12 | （已解除）原始月收盤曾只有約 426 檔從 2015 起 | 現用自建官方全歷史，2,159 檔中 1,558 檔從 2015-01 起；其餘起始月較晚，照實用現有月份 |
 | T-13 | 業外占比用淨額，正負互抵變 0 | 閘門同時看絕對值占比（\|業外\| 合計 ÷ \|稅前\| 合計） |
 | T-14 | 單位：月營收、財報、股數單位要一致（元／千元、股／千股） | 載入時統一成元、股，寫單元測試 |
 | T-15 | 金融股累計轉單季用「年內單調不減」猜口徑，缺值會補成 Q1（`factors._deaccum_ytd`） | 依來源欄位明確判斷累計／單季；缺值維持 NaN；只有確定是 Q1 才保留原值 |

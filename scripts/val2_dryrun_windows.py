@@ -1,4 +1,4 @@
-﻿"""以本機資料乾跑估值 2.0 三個 EPS 窗口，不接既有呼叫端。"""
+"""以本機資料乾跑估值 2.0 三個 EPS 窗口，不接既有呼叫端。"""
 from __future__ import annotations
 
 import json
