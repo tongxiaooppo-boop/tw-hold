@@ -484,3 +484,39 @@ def test_buffett_rank_section_缺欄不炸():
     import streamlit_app as app
     app._buffett_rank_section({"rows": [{"ticker": "2330", "name": "台積電", "price": None, "fair": None},
                                         {"ticker": "2395"}]})
+
+
+def test_代號連結帶來源分頁():
+    from urllib.parse import quote
+    at = _run()
+    at.radio(key="_nav").set_value("價值").run()
+    md = " ".join(m.value for m in at.markdown)
+    assert 'href="?code=' in md and "from=" + quote("價值") in md
+
+
+def test_個股頁回上一頁按鈕():
+    at = _run()
+    at.session_state["_nav"] = "個股查詢"
+    at.session_state["_stock_from"] = "估值排行"
+    at.session_state["_stock_code"] = "2330"
+    at.run()
+    btn = [b for b in at.button if b.key == "_stock_back"]
+    assert btn and btn[0].label == "← 回估值排行"
+    at.button(key="_stock_back").click().run()
+    assert at.session_state["_nav"] == "估值排行"
+    assert "_stock_from" not in at.session_state
+
+
+def test_個股頁沒有來源就沒有返回按鈕():
+    at = _run()
+    at.session_state["_nav"] = "個股查詢"
+    at.session_state["_stock_code"] = "2330"
+    at.run()
+    assert not [b for b in at.button if b.key == "_stock_back"]
+
+
+def test_代號連結沒有分頁資訊時不帶來源():
+    import sys
+    sys.path.insert(0, "app")
+    import streamlit_app as app
+    assert app._code_href("2330") == "?code=2330"

@@ -14,6 +14,7 @@ import re
 import sys
 import time
 from pathlib import Path
+from urllib.parse import quote
 
 import pandas as pd
 import streamlit as st
@@ -1098,10 +1099,24 @@ def _esc(s) -> str:
     return (str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
 
 
+def _code_href(code) -> str:
+    """代號連結的 href：`?code=XXXX`，並帶上來源分頁 `&from=`，讓個股頁能顯示「回上一頁」。
+    來源＝目前分頁；人已經在個股查詢（從個股頁再點另一檔）就沿用原本的來源。"""
+    src = None
+    try:
+        nav = st.session_state.get("_nav")
+        src = st.session_state.get("_stock_from") if nav == "個股查詢" else nav
+    except Exception:
+        src = None
+    if isinstance(src, str) and src in NAV and src != "個股查詢":
+        return f'?code={_esc(code)}&amp;from={quote(src)}'
+    return f'?code={_esc(code)}'
+
+
 def _tk_link(ticker) -> str:
     """代號 → 指向個股查詢的連結（`?code=` 由 _route() 接手）。"""
     t = _esc(ticker)
-    return f'<span class="thc-tk"><a href="?code={t}" target="_self">{t}</a></span>'
+    return f'<span class="thc-tk"><a href="{_code_href(ticker)}" target="_self">{t}</a></span>'
 
 
 def _ctx_line(r: dict, kind: str) -> str:
@@ -1545,7 +1560,7 @@ def _short_b_html(c: dict, flag: dict | None = None) -> str:
     return (
         f'<div class="thc-card thc-neutral"><div class="thc-stripe"></div><div class="thc-body">'
         f'<div class="thc-head">'
-        f'<span class="thc-tk"><a href="?code={_esc(code)}" target="_self">{_esc(c.get("ticker"))}</a></span>'
+        f'<span class="thc-tk"><a href="{_code_href(code)}" target="_self">{_esc(c.get("ticker"))}</a></span>'
         f'<span class="thc-cn">{_esc(c.get("name",""))}</span>'
         f'<span class="thc-flag">{_esc(c.get("signal") or "")}</span>{_active_chip(flag)}</div>'
         f'<div class="thc-ctx">{ctxbits}</div>'
@@ -1576,7 +1591,7 @@ def _short_scan_card(x: dict, flag: dict | None = None) -> str:
     return (
         f'<div class="thc-card thc-neutral"><div class="thc-stripe"></div><div class="thc-body">'
         f'<div class="thc-head">'
-        f'<span class="thc-tk"><a href="?code={_esc(code)}" target="_self">{_esc(code)}</a></span>'
+        f'<span class="thc-tk"><a href="{_code_href(code)}" target="_self">{_esc(code)}</a></span>'
         f'<span class="thc-cn">{_esc(x.get("name",""))}</span>{_active_chip(flag)}</div>'
         f'<div class="thc-ctx">{_esc("　·　".join(bits))}</div>{detail}'
         f'</div></div>')
@@ -2616,6 +2631,12 @@ def _stock_page() -> None:
     import stockcharts as ch
     import bundle_data as bd
     st.header("個股查詢", anchor="top")
+    frm = st.session_state.get("_stock_from")
+    if frm in NAV and frm != "個股查詢":
+        if st.button(f"← 回{frm}", key="_stock_back"):
+            st.session_state["_nav_goto"] = frm
+            st.session_state.pop("_stock_from", None)
+            st.rerun()
     _disclaimer()     # 頁首說明移到頁尾（2026-10-29：讓手機第一屏就看得到估值速覽）
     st.markdown("**股票代號**")
     code = _stock_input("stock_query", "查詢")
@@ -3027,7 +3048,7 @@ def _ae_card(code: str, issuer: str, name: str, sev: str, pill: str, ctx: str, *
             lots = f"　<b>{q / 1000:+,.0f} 張</b>" if isinstance(q, (int, float)) else ""
             en = exit_notes.get(t)
             exit_tag = (f'　<span class="thc-flag">⚠ {_esc(en)}</span>' if en else "")
-            parts.append(f'<li><a href="?code={_esc(t)}" target="_self">{_esc(t)}</a>'
+            parts.append(f'<li><a href="{_code_href(t)}" target="_self">{_esc(t)}</a>'
                          f'　{_esc(names.get(t, ""))}{lots}{exit_tag}</li>')
         return "".join(parts)
 
@@ -3115,7 +3136,7 @@ def _active_summary(fl: dict) -> str:
             mix += '　<span class="thc-flag">⚠ 有基金出清</span>'
         elif "僅剩1張" in en:
             mix += '　<span class="thc-flag">⚠ 有基金僅剩1張</span>'
-        return (f'<li><a href="?code={_esc(tk)}" target="_self">{_esc(tk)}</a>'
+        return (f'<li><a href="{_code_href(tk)}" target="_self">{_esc(tk)}</a>'
                 f'　{_esc(f.get("name") or "")}　<b>{_esc(lots)}</b>{mix}</li>')
 
     buy_html = "".join(_row(tk, f) for tk, f in buys) or '<li class="flat">—</li>'
@@ -4212,9 +4233,16 @@ def _route() -> None:
     處理完就把 query param 清掉，否則每次 rerun 都被鎖在個股查詢分頁。"""
     code = (st.query_params.get("code") or "").strip()
     if code:
+        frm = (st.query_params.get("from") or "").strip()
         st.session_state["_stock_code"] = code
         st.session_state["_nav"] = "個股查詢"
+        if frm in NAV and frm != "個股查詢":
+            st.session_state["_stock_from"] = frm
+        else:
+            st.session_state.pop("_stock_from", None)
         del st.query_params["code"]
+        if "from" in st.query_params:
+            del st.query_params["from"]
 
 
 @st.cache_resource(ttl=1800, show_spinner=False)
@@ -4272,6 +4300,8 @@ def main() -> None:
 
     nav = st.radio("分頁", NAV, horizontal=True, key="_nav",
                    label_visibility="collapsed")
+    if nav != "個股查詢":
+        st.session_state.pop("_stock_from", None)     # 離開個股頁後，來源就不再有意義
 
     if nav == "價值":
         _card_list("value", "價值清單", _load("value_list.json"))
