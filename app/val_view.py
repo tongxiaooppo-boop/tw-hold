@@ -171,7 +171,7 @@ class EpsCard:
     years_note: str | None = None              # 表下小字：已按現在股數換算（＋之後的股數事件）
     years_table_raw: VTable | None = None      # 同上但用當年公布值（「實際」切換；沒有 eps_raw → None）
     years_note_raw: str | None = None
-    years_more: VTable | None = None           # 「展開近 10 年」：更早 5 年＋10 年平均（2026-12-07；沒有 long → None）
+    years_more: VTable | None = None           # 第二列：更早 5 年＋10 年平均，直接顯示（2026-12-07；沒有 long → None）
     years_more_raw: VTable | None = None
 
 

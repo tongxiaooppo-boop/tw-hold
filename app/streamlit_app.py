@@ -2131,8 +2131,8 @@ def _valuation_block(d: dict, label: str = "", code: str = "", full: bool = True
                 more = getattr(v.eps, "years_more", None)
                 if more is not None:
                     more_raw = getattr(v.eps, "years_more_raw", None)
-                    with st.expander("展開近 10 年"):
-                        _view_table(more_raw if (basis_raw and more_raw is not None) else more)
+                    # 直接顯示第二列（更早 5 年＋10 年平均），不收展開（使用者 2026-12-07）
+                    _view_table(more_raw if (basis_raw and more_raw is not None) else more)
                 if note:
                     st.markdown(f'<p class="val-sub">{_esc(note)}</p>', unsafe_allow_html=True)
             st.markdown(f"**{v.eps.growth_label}**")

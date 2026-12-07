@@ -39,7 +39,7 @@ A-PE
 - 基準 EPS：cyclical 或 peak_block(cls) → min(近 4 季, eps_avg(q, 12)) 名稱 BASE_LOW（eps_avg 為 None 或 ≤0
   → 近 4 季、名稱 BASE_TTM，notes 加 NOTE_AVG_NA）；其餘 → 近 4 季，BASE_TTM。cyclical 或 peak 另給 eps_3y_avg＝eps_avg(q, 12)
   （畫面三價旁並列「3 年平均 Y；近 4 季 Z」；使用者 11/2：基準旁不列 5 年平均。
-  11/21 另在 EPS 卡加「近 5 年 EPS」小表＋平均，只顯示、不當基準，見 eps_years()；2026-12-07 另可展開近 10 年，放 eps_years["long"]）。
+  11/21 另在 EPS 卡加「近 5 年 EPS」小表＋平均，只顯示、不當基準，見 eps_years()；2026-12-07 另加近 10 年（畫面直接顯示第二列），放 eps_years["long"]）。
 - prices＝three_prices(基準, stats)；raw P20 ≥ cap → cheap／fair／dear 皆 None、position="na"、notes 加 NOTE_CAP_FLAT、
   buy_range None。
 - fwd_prices（只在：非 cyclical、非 peak、前瞻可用、前瞻季≠近 4 季季別、前瞻 EPS ≥ EPS_MIN、
@@ -671,7 +671,7 @@ def eps_years(q: pd.DataFrame, asof: pd.Timestamp, ticker: str | None = None, n:
     event＝該年股數事件，每筆兩行「名稱／股數變化」，多筆再換行接（無 → None）；after＝last 年之後到 asof 的事件
     （"26/08 配股+7%"、"26/09 現金減資（不還原）"，多筆用「、」接，無 → None）。
     long＝近 EPS_YEARS_LONG（10）年版 {years, avg, avg_raw, n_used, first, last}（規則同上、不含 after／long），
-    供畫面「展開近 10 年」；更早那 5 年（long["years"][:5]）eps 全 None → long＝None。"""
+    供畫面第二列（直接顯示）；更早那 5 年（long["years"][:5]）eps 全 None → long＝None。"""
     q = _quarters(q)
     out = _eps_block(q, asof, ticker, n)
     if out is None:
