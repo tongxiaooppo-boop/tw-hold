@@ -73,7 +73,7 @@
 
 ## 不准做
 - 不改 `screener/val_card.py`、`app/river.py`、`app/stock_pack.py`、`app/feature_catalog.py`、任何 workflow。
-- 不加依賴（`requests` 已在環境中，確認 `requirements.txt` 有；沒有就停下回報）。
+- 不加依賴、不改 `requirements.txt`（`requests` 是 streamlit 附帶的，雲端 12/8 實測可用）。
 - 不改既有測試的預期值；既有測試因這次改動變紅就停下回報。
 
 ## PROOF_CMD
