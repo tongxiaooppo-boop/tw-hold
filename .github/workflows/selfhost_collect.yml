@@ -151,13 +151,18 @@ jobs:
           exit $rc
 
       # build 以 Release 下載回來的舊 corp_actions 為底聯集新事件（沒有歷史來源檔也不會退化）。
+      # 三段分開跑：除權息某個月失敗不拖累分割與 build。
       - name: 公司行為事件（官方除權息近兩個月＋FinMind 分割／面額）
         if: steps.guard.outputs.run == 'true'
         continue-on-error: true
         timeout-minutes: 5
         run: |
           START=$(date -u -d "$(date -u +%Y-%m-01) -2 month" +%Y-%m-%d)
-          python scripts/selfhost_events.py --official "$START" --finmind-split --build
+          rc=0
+          python scripts/selfhost_events.py --official "$START" || rc=1
+          python scripts/selfhost_events.py --finmind-split || rc=1
+          python scripts/selfhost_events.py --build || rc=1
+          exit $rc
 
       # 官方減資／面額變更表（TWTAUU、revivt、TWTB8U）免逐檔、可日期區間，是事件表的**主來源**；
       # 近兩年重抓一次（含已公告的新事件），冪等。

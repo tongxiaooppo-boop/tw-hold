@@ -243,20 +243,30 @@ def _guard_against_shrink(jobs_meta: list, root: Path) -> None:
 
 
 def _upload(tok: str, rel: dict, name: str, blob: bytes) -> None:
-    """先傳暫名 `<name>.new`，成功後才刪舊資產、再改名——任何一步失敗，Release 上都至少留著一份完整檔
-    （舊版或 .new），不會像「先刪後傳」那樣 POST 失敗就讓歷史消失。pull 對孤兒 .new 有後備。"""
+    """先傳暫名，成功後才刪舊資產、再改名——任何一步失敗，Release 上都至少留著一份完整檔，
+    不會像「先刪後傳」那樣 POST 失敗就讓歷史消失。pull 對孤兒 .new 有後備。
+    - 有正式檔 `name`：刪孤兒 `name.new` → 傳 `.new` → 刪正式檔 → 改名。
+    - 沒有正式檔、只有孤兒 `.new`（上次刪舊後改名失敗，.new 就是唯一完整檔）：先不動它，
+      暫名改用 `.new2`（先清同名殘留）→ 傳 → 改名成 `name` → **最後**才刪孤兒；中途失敗孤兒都還在。
+    - 兩者都沒有：同有正式檔的流程。"""
     repo = data_repo()
-    tmp = name + ".new"
-    for a in rel.get("assets", []):
+    assets = rel.get("assets", [])
+    cur = [a for a in assets if a["name"] == name]
+    orphan = [a for a in assets if a["name"] == name + ".new"]
+    keep_orphan = bool(orphan) and not cur
+    tmp = name + (".new2" if keep_orphan else ".new")
+    for a in assets:
         if a["name"] == tmp:                                  # 上次中斷留下的暫存，先清掉
             _req(f"{GH_API}/repos/{repo}/releases/assets/{a['id']}", tok, "DELETE")
     url = f"{UPLOAD_API}/repos/{repo}/releases/{rel['id']}/assets?name={urllib.request.quote(tmp)}"
     new = json.loads(_req(url, tok, "POST", blob, "application/octet-stream"))
-    for a in rel.get("assets", []):
-        if a["name"] == name:
-            _req(f"{GH_API}/repos/{repo}/releases/assets/{a['id']}", tok, "DELETE")
+    for a in cur:
+        _req(f"{GH_API}/repos/{repo}/releases/assets/{a['id']}", tok, "DELETE")
     _req(f"{GH_API}/repos/{repo}/releases/assets/{new['id']}", tok, "PATCH",
          json.dumps({"name": name}).encode(), "application/json")
+    if keep_orphan:
+        for a in orphan:
+            _req(f"{GH_API}/repos/{repo}/releases/assets/{a['id']}", tok, "DELETE")
 
 
 def push(paths: list[Path], tok: str | None = None, root: Path = DATA) -> dict:

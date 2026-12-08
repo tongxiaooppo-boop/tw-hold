@@ -60,8 +60,48 @@ def test_upload_cleans_stale_tmp_first(monkeypatch):
         return json.dumps({"id": 5}).encode() if method == "POST" else b"{}"
     monkeypatch.setattr(rd, "_req", fake_req)
     monkeypatch.setattr(rd, "data_repo", lambda: "o/r")
+    rd._upload("t", {"id": 1, "assets": [{"name": "x.new", "id": 3}, {"name": "x", "id": 4}]}, "x", b"b")
+    assert calls[0] == ("DELETE", "3")                           # 有正式檔時，上次中斷留下的 x.new 先清掉
+
+
+def _fake_upload_req(calls, fail_post=False):
+    def fake_req(url, tok, method="GET", data=None, ctype=None, accept=""):
+        calls.append((method, url))
+        if method == "POST":
+            if fail_post:
+                raise rd.RefdataError("502")
+            return json.dumps({"id": 99}).encode()
+        return b"{}"
+    return fake_req
+
+
+def test_upload_孤兒new在上傳失敗時保留(monkeypatch):
+    calls = []
+    monkeypatch.setattr(rd, "_req", _fake_upload_req(calls, fail_post=True))
+    monkeypatch.setattr(rd, "data_repo", lambda: "o/r")
+    with pytest.raises(rd.RefdataError):
+        rd._upload("t", {"id": 1, "assets": [{"name": "x.new", "id": 3}]}, "x", b"b")
+    assert not [c for c in calls if c[0] == "DELETE" and c[1].endswith("/assets/3")]
+
+
+def test_upload_孤兒new成功後才刪(monkeypatch):
+    calls = []
+    monkeypatch.setattr(rd, "_req", _fake_upload_req(calls))
+    monkeypatch.setattr(rd, "data_repo", lambda: "o/r")
     rd._upload("t", {"id": 1, "assets": [{"name": "x.new", "id": 3}]}, "x", b"b")
-    assert calls[0] == ("DELETE", "3")                           # 上次中斷留下的 x.new 先清掉
+    assert [c[0] for c in calls] == ["POST", "PATCH", "DELETE"]
+    assert "x.new2" in calls[0][1]
+    assert calls[1][1].endswith("/assets/99") and calls[2][1].endswith("/assets/3")
+
+
+def test_upload_有正式檔時流程不變(monkeypatch):
+    calls = []
+    monkeypatch.setattr(rd, "_req", _fake_upload_req(calls))
+    monkeypatch.setattr(rd, "data_repo", lambda: "o/r")
+    rd._upload("t", {"id": 1, "assets": [{"name": "x", "id": 4}, {"name": "x.new", "id": 3}]}, "x", b"b")
+    assert [c[0] for c in calls] == ["DELETE", "POST", "DELETE", "PATCH"]
+    assert calls[0][1].endswith("/assets/3") and "x.new" in calls[1][1] and "x.new2" not in calls[1][1]
+    assert calls[2][1].endswith("/assets/4") and calls[3][1].endswith("/assets/99")
 
 
 # ───── pull：預期清單、空 zip、孤兒 .new ─────

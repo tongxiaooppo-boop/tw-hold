@@ -36,6 +36,22 @@ def page_card_html(p: dict) -> str:
             f'<div class="thc-feat-upd"><b>更新：</b>{_esc(p["update"])}</div></div>')
 
 
+def alerts_html(alerts: list[dict], checked: str) -> str:
+    """「目前警報」區塊 HTML。alerts 空 → 一行「目前沒有警報」；否則每筆一塊：title（粗）、meaning、「怎麼查：」action。
+    最後一行小字：檢查時間 {checked}。{alert_text.NOTE}。全部文字 html.escape。"""
+    from reference import alert_text  # noqa: PLC0415
+
+    mark = "⚠️ " if alerts else ""
+    head = f'<div class="thc-feat-title">{mark}目前警報</div>'
+    if alerts:
+        body = "".join(f'<div class="thc-feat-sum"><b>{_esc(a["title"])}</b><br>{_esc(a["meaning"])}'
+                       f'<br>怎麼查：{_esc(a["action"])}</div>' for a in alerts)
+    else:
+        body = '<div class="thc-feat-sum">目前沒有警報</div>'
+    foot = f'<div class="thc-feat-upd">檢查時間 {_esc(checked)}。{_esc(alert_text.NOTE)}</div>'
+    return f'<div class="thc-feat-flow">{head}{body}{foot}</div>'
+
+
 def jobs_rows(jobs: list[dict]) -> list[dict]:
     """JOBS → 表格列 [{"做什麼","時間（台北）","觸發方式","程式"}]，依 TRIGGER_ORDER 排序（同組保持原順序）；
     觸發方式用 TRIGGER_TEXT；程式欄＝workflow 原字串。"""
@@ -53,6 +69,16 @@ def render(st) -> None:
     st.markdown(f'<div class="thc-feat-head"><h3>功能說明</h3>'
                 f'<div class="thc-feat-sub">每個分頁做什麼、資料多久更新一次。最後核對 {_esc(fc.UPDATED)}</div></div>',
                 unsafe_allow_html=True)
+    try:
+        from datetime import datetime  # noqa: PLC0415
+        from zoneinfo import ZoneInfo  # noqa: PLC0415
+
+        from reference import alert_text, freshness, global_macro  # noqa: PLC0415
+        alerts = alert_text.interpret(freshness.run(), alert_text.load_rebuilt_at(), global_macro.load_stale_map())
+        checked = datetime.now(ZoneInfo("Asia/Taipei")).strftime("%m/%d %H:%M")
+        st.markdown(alerts_html(alerts, checked), unsafe_allow_html=True)
+    except Exception:  # noqa: BLE001 — 警報區壞了不擋整頁
+        st.markdown('<div class="thc-feat-flow">警報檢查暫時讀不到</div>', unsafe_allow_html=True)
     flow = "".join(f"<li>{_esc(t)}</li>" for t in fc.FLOW)
     st.markdown(f'<div class="thc-feat-flow"><div class="thc-feat-title">一天的資料接力</div><ol>{flow}</ol></div>',
                 unsafe_allow_html=True)

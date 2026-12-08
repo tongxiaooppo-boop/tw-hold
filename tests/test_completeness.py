@@ -126,3 +126,11 @@ def test_report_empty_does_nothing(tmp_path, monkeypatch):
     monkeypatch.setenv("COMPLETENESS_FLAG", str(tmp_path / "flag"))
     cp.report([], ledger=tmp_path / "ledger.csv")
     assert not (tmp_path / "flag").exists() and not (tmp_path / "ledger.csv").exists()
+
+
+def test_與tw_swing逐字相同():
+    other = ROOT.parent / "tw-swing" / "src" / "twswing" / "data" / "completeness.py"
+    if not other.exists():
+        pytest.skip("tw-swing 不在")
+    mine = (ROOT / "reference" / "completeness.py").read_text(encoding="utf-8")
+    assert mine == other.read_text(encoding="utf-8")

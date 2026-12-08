@@ -221,3 +221,11 @@ def test_全部workflow上傳不用clobber():
     coll = [r for r in runs["selfhost_collect.yml"] if "_assets.txt" in r and "recover selfhost-data" in r]
     assert coll
     assert coll[0].index("recover selfhost-data") < coll[0].index("> data/selfhost/_assets.txt")
+
+
+def test_與tw_swing逐字相同():
+    other = ROOT.parent / "tw-swing" / "scripts" / "release_put.py"
+    if not other.exists():
+        pytest.skip("tw-swing 不在")
+    mine = (ROOT / "scripts" / "release_put.py").read_text(encoding="utf-8")
+    assert mine == other.read_text(encoding="utf-8")
