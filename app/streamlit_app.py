@@ -4231,10 +4231,6 @@ def _freshness_badge_html() -> str:
 def _route() -> None:
     """卡片上的代號連結 `?code=XXXX` → 預填個股查詢 + 切分頁。
     處理完就把 query param 清掉，否則每次 rerun 都被鎖在個股查詢分頁。"""
-    if st.query_params.get("probe") == "mis":  # 暫時：雲端連線測試，測完刪（見 app/mis_probe.py）
-        from app import mis_probe
-        mis_probe.render()
-        st.stop()
     code = (st.query_params.get("code") or "").strip()
     if code:
         frm = (st.query_params.get("from") or "").strip()
