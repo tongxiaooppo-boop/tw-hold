@@ -255,7 +255,16 @@ def weekly_atr(px: pd.DataFrame, weeks: int = WATR_WEEKS) -> float | None:
     return a if a > 0 else None
 
 
-def hold_stop(px: pd.DataFrame) -> dict | None:
+def _live_or(price: float | None, fallback: float | None) -> float | None:
+    """現價覆寫：price 是有限正數就用它，否則用 fallback（最後一列 close）。"""
+    try:
+        v = float(price)
+    except (TypeError, ValueError):
+        return fallback
+    return v if v == v and v not in (float("inf"),) and v > 0 else fallback
+
+
+def hold_stop(px: pd.DataFrame, price: float | None = None) -> dict | None:
     """持股停損（給已持有、成本未知的人；不存使用者狀態，全由價格歷史推出）。混合版
     （2026-10-30 使用者拍板，sol 建議、research/stop_design_2026-10-30/holdsim4.py 模擬）：
       固定線 F_q＝近 22 週最高 − 2×週ATR14；
@@ -270,7 +279,8 @@ def hold_stop(px: pd.DataFrame) -> dict | None:
       state＝"new"（最近一週收盤剛跌破 brk_line）／"above"（線在現價下方）／
       "na"（線仍高於最近已收完週的收盤：暫無可用參考線）；
       reset＝線是跌破後重算的；brk_line／brk_date＝最近一次跌破的那條線與那週（22 週內，沒有＝None）；
-      under_now＝日收盤已低於線、還沒週收盤確認。週數不足、線 ≤ 0 → None。"""
+      under_now＝日收盤已低於線、還沒週收盤確認。週數不足、線 ≤ 0 → None。
+    price（有限且 > 0）取代最後一列 close 當現價（盤中價）；線的算法不動。"""
     w = _weekly_bars(px)
     if w is None or len(w) < max(HOLD_WEEKS, WATR_WEEKS + 1) + 1:
         return None
@@ -295,7 +305,7 @@ def hold_stop(px: pd.DataFrame) -> dict | None:
     brk = next((q for q in range(n - 1, max(n - HOLD_WEEKS - 1, 0), -1)   # 最近 22 週
                 if line[q - 1] > 0 and cl[q] < line[q - 1]), None)
     p = px.sort_values("date")
-    price = _num(p.iloc[-1]["close"])
+    price = _live_or(price, _num(p.iloc[-1]["close"]))
     if price is None or price <= 0:
         return None
     lv = line[-1]
@@ -358,7 +368,7 @@ def volume_zones(px: pd.DataFrame, days: int = VP_DAYS, bins: int = VP_BINS,
              "share": float(vol.iloc[s:e].sum()) / total} for s, e in merged]
 
 
-def risk_levels(px: pd.DataFrame) -> dict | None:
+def risk_levels(px: pd.DataFrame, price: float | None = None) -> dict | None:
     """現價快照的停損參考＋支撐／壓力候選。停損與支撐分開：停損只看波動，不被大量區改動
     （2026-10-30 使用者＋sol／DeepSeek 討論、2015～2026 模擬定案）。週 ATR 算不出來 → None。
     回 `{"watr", "price", "stop", "risk", "hint", "support", "sup_px", "sup_far", "at",
@@ -366,12 +376,13 @@ def risk_levels(px: pd.DataFrame) -> dict | None:
       stop＝現價 − 2×週ATR（≤0 → None）；hint＝距離 <8%／>20% 的提示（不改價）；
       support＝現價所在區，不在區內就是下方最近一區；sup_px＝所在區下緣／下方區上緣；
       sup_far＝支撐在停損參考之下（離太遠，不是近端支撐）；
-      res_px＝所在區上緣，不在區內就是上方最近一區下緣；沒有 → None（另給近一年高 high）。"""
+      res_px＝所在區上緣，不在區內就是上方最近一區下緣；沒有 → None（另給近一年高 high）。
+    price（有限且 > 0）取代最後一列 close 當現價（盤中價）；週 ATR、大量區、停損算法不動。"""
     watr = weekly_atr(px)
     if watr is None:
         return None
     p = px.sort_values("date")
-    price = _num(p.iloc[-1]["close"])
+    price = _live_or(price, _num(p.iloc[-1]["close"]))
     if price is None or price <= 0:
         return None
     zones = volume_zones(px)

@@ -299,3 +299,42 @@ def test_試算停用顯示白話原因():
     jump = card(rev=REV("2026-09", **{"2026-07": 1000.0, "2026-08": 1000.0, "2026-09": 1000.0}))
     assert vv.stop_plain(jump) == vv.STOP_PLAIN["營收劇變"]
     assert vv.stop_plain(card()) is None
+
+
+# ── 盤中成交價（2026-12-08）──────────────────────────────
+
+LIVE = {"date": "2026-11-02", "time": "10:15"}
+
+
+def test_price_sub_盤中():
+    c = dict(A(), px_live=LIVE)
+    p = vv.card_view(c, LABEL, {"count": 1098, "coverage_mktcap_k": 800}).price
+    assert p.price_sub == "盤中成交價（11/02 10:15）"
+
+
+def test_asof_line_盤中():
+    c = dict(A(), px_live=LIVE)
+    assert "現價 2026/11/02 10:15 盤中" in vv.asof_line(c)
+    assert "現價 2026/10/30" not in vv.asof_line(c)
+
+
+def test_live_note_各狀態():
+    from app import live_quote as lq
+    F = "2026-12-08 13:18:10"
+    d = "10/30"
+    assert vv.live_note(None, "2026/10/30") is None
+    assert vv.live_note(lq.LiveQuote("2330", lq.OK, price=1.0, fetched_at=F), "2026/10/30") is None
+    assert vv.live_note(lq.LiveQuote("2330", lq.NO_TRADE, fetched_at=F), "2026/10/30") ==         f"尚無新成交（13:18 查詢），仍是 {d} 收盤價"
+    assert vv.live_note(lq.LiveQuote("2330", lq.ERROR, fetched_at=F), "2026/10/30") ==         f"抓不到盤中價，仍是 {d} 收盤價"
+    assert vv.live_note(lq.LiveQuote("2330", lq.NOT_FOUND, fetched_at=F), "2026/10/30") ==         f"查不到這檔的盤中報價，仍是 {d} 收盤價"
+    assert vv.live_note(lq.LiveQuote("2330", lq.BUSY, wait_s=12), "2026/10/30") == "30 秒內只能更新一次，12 秒後再試"
+    assert vv.live_note(lq.LiveQuote("2330", lq.ERROR, fetched_at=F), None) == "抓不到盤中價，仍是 收盤價"
+
+
+def test_沒有px_live文字不變():
+    c = A()
+    assert "px_live" not in c
+    p = vv.card_view(c, LABEL, {"count": 1098, "coverage_mktcap_k": 800}).price
+    assert p.price_sub == "現價（10/30）" and "現價 2026/10/30" in vv.asof_line(c)
+    rows = [r for t in vv.detail_tables(c) for r in t.rows if r[0] == "現價"]
+    assert all(r[2] != "盤中成交價" for r in rows)

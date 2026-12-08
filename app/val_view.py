@@ -209,9 +209,30 @@ def asof_line(card: dict) -> str:
     month = next((r for r in card.get("growth", []) if r["key"] == "month"), None)
     if month:
         parts.append(f"月營收至 {month['period']}")
-    if card.get("px_date"):
+    live = card.get("px_live")
+    if live:
+        parts.append(f"現價 {live['date'].replace('-', '/')} {live['time']} 盤中")
+    elif card.get("px_date"):
         parts.append(f"現價 {card['px_date']}")
     return "｜".join(parts) + ("　｜　" if parts else "") + NOT_FORECAST
+
+
+def live_note(q, px_date: Optional[str]) -> Optional[str]:
+    """盤中價沒套用時給使用者的一句說明（q＝live_quote.LiveQuote 或 None；px_date＝"YYYY/MM/DD"）。
+    None、OK → None。"""
+    from app import live_quote as lq
+    if q is None or q.status == lq.OK:
+        return None
+    day = f"{px_date[5:]} " if px_date else ""
+    if q.status == lq.NO_TRADE:
+        return f"尚無新成交（{q.fetched_at[11:16]} 查詢），仍是 {day}收盤價"
+    if q.status == lq.ERROR:
+        return f"抓不到盤中價，仍是 {day}收盤價"
+    if q.status == lq.NOT_FOUND:
+        return f"查不到這檔的盤中報價，仍是 {day}收盤價"
+    if q.status == lq.BUSY:
+        return f"{lq.COOLDOWN_S:d} 秒內只能更新一次，{q.wait_s:d} 秒後再試"
+    return None
 
 
 def revision_text(rev: Optional[dict]) -> str:
@@ -280,7 +301,8 @@ def card_view(card: dict, label: str, meta: Optional[dict]) -> CardView:
         note = "不在估值範圍"
     price = PriceCard(
         head="股價", head_sub=label + (f"｜{card['display_type']}" if card.get("display_type") else ""),
-        price=fmt_px(card.get("price")), price_sub=f"現價（{card['px_date'][5:]}）" if card.get("px_date") else "現價",
+        price=fmt_px(card.get("price")), price_sub=(f"盤中成交價（{card['px_live']['date'][5:].replace('-', '/')} {card['px_live']['time']}）"
+                   if card.get("px_live") else f"現價（{card['px_date'][5:]}）" if card.get("px_date") else "現價"),
         tri_label=("三價（相對自身股價淨值比歷史）" if card.get("route") == "PB" else "三價（相對自身歷史）") if full else None,
         tri_hint="推導見 🔍 ③" if full else None, tri=tri, tri_note=note, pos=POS.get(card.get("position")),
         base_text=base_text, extra=tuple(extra), buy=buy,
@@ -546,7 +568,8 @@ def trial_tables(card: dict) -> list[VTable]:
     if b:
         rows = []
         if card.get("price") is not None:
-            rows.append(("現價", fmt_px(card["price"]), "原始收盤"))
+            rows.append(("現價", fmt_px(card["price"]),
+                         f"盤中成交價 {card['px_live']['time']}" if card.get("px_live") else "原始收盤"))
         if b.get("median_pe") is not None:
             rows.append(("÷ 產業中位本益比", fmt_mult(b["median_pe"], "pe"), f"同產業 {b['n_peers']:d} 家"))
         if "反推 EPS 門檻" in pins:

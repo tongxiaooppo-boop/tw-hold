@@ -14,8 +14,10 @@
 """
 from __future__ import annotations
 
+import math
 import threading
 import time
+import warnings
 from dataclasses import dataclass
 from typing import Callable
 
@@ -47,7 +49,7 @@ class LiveQuote:
 
 def build_url(code: str) -> str:
     """回 `MIS_URL?ex_ch=tse_<code>.tw|otc_<code>.tw&json=1&delay=0`（`|` 不編碼，requests 會處理）。"""
-    raise NotImplementedError
+    return f"{MIS_URL}?ex_ch=tse_{code}.tw|otc_{code}.tw&json=1&delay=0"
 
 
 def parse(payload: dict, code: str, fetched_at: str) -> LiveQuote:
@@ -56,7 +58,33 @@ def parse(payload: dict, code: str, fetched_at: str) -> LiveQuote:
     - 該列 `d`（8 碼數字）→ trade_date "YYYY-MM-DD"；`t` → trade_time；格式不對就 None。
     - `z` 轉 float 且 > 0 → OK、price＝該值；否則（"-"、空、非數字、≤ 0）→ NO_TRADE、price None。
     """
-    raise NotImplementedError
+    row = None
+    try:
+        arr = payload.get("msgArray") if isinstance(payload, dict) else None
+        if isinstance(arr, list):
+            for r in arr:
+                if isinstance(r, dict) and r.get("c") == code:
+                    row = r
+                    break
+    except Exception:
+        row = None
+    if row is None:
+        return LiveQuote(code, NOT_FOUND, fetched_at=fetched_at)
+    d, t = row.get("d"), row.get("t")
+    trade_date = None
+    if isinstance(d, str) and len(d) == 8 and d.isdigit():
+        trade_date = f"{d[:4]}-{d[4:6]}-{d[6:]}"
+    trade_time = None
+    if isinstance(t, str) and len(t) == 8 and t[2] == ":" and t[5] == ":":
+        trade_time = t
+    try:
+        z = float(row.get("z"))
+    except (TypeError, ValueError):
+        z = None
+    if z is not None and z == z and z > 0 and z != float("inf"):
+        return LiveQuote(code, OK, price=z, trade_date=trade_date, trade_time=trade_time,
+                         fetched_at=fetched_at)
+    return LiveQuote(code, NO_TRADE, trade_date=trade_date, trade_time=trade_time, fetched_at=fetched_at)
 
 
 def fetch(code: str, *, get: Callable | None = None, now: Callable[[], pd.Timestamp] | None = None,
@@ -71,7 +99,35 @@ def fetch(code: str, *, get: Callable | None = None, now: Callable[[], pd.Timest
         OK、NOT_FOUND → 立刻回傳。
     - 用完仍沒有 OK：只要其中任何一發拿到 NO_TRADE 就回最後一個 NO_TRADE；否則回 ERROR（detail＝最後一個錯）。
     """
-    raise NotImplementedError
+    if get is None:
+        import requests
+        get = requests.get
+    if now is None:
+        def now():
+            return pd.Timestamp.now(tz="Asia/Taipei")
+    fetched_at = now().strftime("%Y-%m-%d %H:%M:%S")
+    last_no_trade: LiveQuote | None = None
+    last_err = ""
+    for i in range(MAX_ATTEMPTS):
+        q = None
+        try:
+            resp = get(build_url(code), headers={"User-Agent": USER_AGENT}, timeout=TIMEOUT_S)
+            if resp.status_code != 200:
+                last_err = f"HTTP {resp.status_code}"
+            else:
+                q = parse(resp.json(), code, fetched_at)
+        except Exception as e:
+            last_err = f"{type(e).__name__}: {e}"[:120]
+        if q is None:
+            continue
+        if q.status != NO_TRADE:
+            return q
+        last_no_trade = q
+        if i < MAX_ATTEMPTS - 1:
+            sleep(RETRY_WAIT_S)
+    if last_no_trade is not None:
+        return last_no_trade
+    return LiveQuote(code, ERROR, fetched_at=fetched_at, detail=last_err)
 
 
 class Throttle:
@@ -88,13 +144,25 @@ class Throttle:
              不同檔 → 回 `LiveQuote(code, BUSY, wait_s=剩餘秒數無條件進位、至少 1)`，不打。
            - 否則呼叫 `fetcher(code)`，記下時刻與結果後回傳（不論結果是什麼狀態都算一次、都進冷卻）。
            - 整段在鎖內（同時兩人點只會打一發）。"""
-        raise NotImplementedError
+        with self._lock:
+            now = self._clock()
+            if self._last_at is not None and now - self._last_at < self._cooldown:
+                if self._last is not None and self._last.code == code:
+                    return self._last
+                wait = max(1, math.ceil(self._cooldown - (now - self._last_at)))
+                return LiveQuote(code, BUSY, wait_s=wait)
+            q = fetcher(code)
+            self._last_at, self._last = self._clock(), q
+            return q
 
 
 def click_step(clicks: list[float], now: float) -> tuple[list[float], bool]:
     """連點判斷。clicks＝先前的點擊時刻（秒）；加入 now 後只留 `now - t <= CLICK_WINDOW_S` 的。
     留下的數量 ≥ TRIGGER_CLICKS → 回 `([], True)`（觸發並歸零）；否則回 `(留下的, False)`。"""
-    raise NotImplementedError
+    kept = [t for t in list(clicks) + [now] if now - t <= CLICK_WINDOW_S]
+    if len(kept) >= TRIGGER_CLICKS:
+        return [], True
+    return kept, False
 
 
 def with_live_price(px: pd.DataFrame | None, q: LiveQuote | None) -> tuple[pd.DataFrame | None, bool]:
@@ -105,4 +173,19 @@ def with_live_price(px: pd.DataFrame | None, q: LiveQuote | None) -> tuple[pd.Da
     - q.trade_date 晚於最後一列日期 → 複本尾端加一列（date＝trade_date 的 Timestamp、close＝q.price、
       其餘欄 NaN）→ `(複本, True)`。
     """
-    raise NotImplementedError
+    if q is None or q.status != OK or q.price is None or px is None or len(px) == 0 or not q.trade_date:
+        return px, False
+    last = pd.Timestamp(px["date"].iloc[-1]).normalize()
+    day = pd.Timestamp(q.trade_date).normalize()
+    if day < last:
+        return px, False
+    out = px.copy()
+    if day == last:
+        out.iloc[-1, out.columns.get_loc("close")] = q.price
+        return out, True
+    row = {c: float("nan") for c in out.columns}
+    row["date"], row["close"] = day, q.price
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        out = pd.concat([out, pd.DataFrame([row])], ignore_index=True)
+    return out, True

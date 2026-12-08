@@ -558,3 +558,70 @@ def test_手動離開個股頁就清掉來源():
     at.run()
     at.radio(key="_nav").set_value("定存").run()
     assert "_stock_from" not in at.session_state
+
+
+# ── 個股頁：現價連點 3 次更新盤中成交價（2026-12-08）──────────────────
+
+def _live_page(monkeypatch, status, price=2345.5):
+    """個股頁 2330；fetch 換成假的（不連網）並計數。回 (at, calls, next_day)。"""
+    import re
+    import pandas as pd
+    import streamlit as st
+    from app import live_quote as lq
+    st.cache_resource.clear()
+    calls = []
+
+    def fake_fetch(code, **kw):
+        calls.append(code)
+        ok = status == lq.OK
+        return lq.LiveQuote(code, status, price=price if ok else None, trade_date=nxt, trade_time="10:15:00",
+                            fetched_at="2026-12-08 10:16:00")
+    at = AppTest.from_file(REPO_APP, default_timeout=60)
+    at.session_state["_stock_code"] = "2330"
+    at.session_state["_nav"] = "個股查詢"
+    at.run()
+    assert not at.exception
+    m = re.search(r"現價 (\d{4})/(\d{2})/(\d{2})", " ".join(c.value for c in at.caption))
+    nxt = (pd.Timestamp("-".join(m.groups())) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+    monkeypatch.setattr(lq, "fetch", fake_fetch)
+    return at, calls
+
+
+def test_個股頁_現價是按鈕():
+    at = AppTest.from_file(REPO_APP, default_timeout=60)
+    at.session_state["_stock_code"] = "2330"
+    at.session_state["_nav"] = "個股查詢"
+    at.run()
+    assert not at.exception
+    assert [b for b in at.button if b.key == "_px_live_btn"]
+
+
+def test_個股頁_連點三次才抓(monkeypatch):
+    from app import live_quote as lq
+    at, calls = _live_page(monkeypatch, lq.OK)
+    at.button(key="_px_live_btn").click().run()
+    at.button(key="_px_live_btn").click().run()
+    assert calls == [] and not at.exception
+    at.button(key="_px_live_btn").click().run()
+    assert calls == ["2330"] and not at.exception
+    text = " ".join([m.value for m in at.markdown] + [c.value for c in at.caption])
+    assert "盤中成交價" in text and "已手動更新一次盤中成交價（10:15）" in text
+
+
+def test_個股頁_沒有成交價維持收盤(monkeypatch):
+    from app import live_quote as lq
+    at, calls = _live_page(monkeypatch, lq.NO_TRADE)
+    for _ in range(3):
+        at.button(key="_px_live_btn").click().run()
+    assert calls == ["2330"] and not at.exception
+    text = " ".join([m.value for m in at.markdown] + [c.value for c in at.caption])
+    assert "尚無新成交" in text and "盤中成交價（" not in text
+
+
+def test_多軌體檢頁_現價不是按鈕():
+    at = AppTest.from_file(REPO_APP, default_timeout=60)
+    at.session_state["_stock_code"] = "2330"
+    at.session_state["_nav"] = "多軌體檢"
+    at.run()
+    assert not at.exception
+    assert not [b for b in at.button if b.key == "_px_live_btn"]

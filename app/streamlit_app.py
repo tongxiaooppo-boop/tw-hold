@@ -27,7 +27,7 @@ for _p in (str(REPO), str(REPO / "app")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from app import ai_kit_view, etf_view, feature_view, refresh_window, report_view, stock_pack, swing_v2_view, val_inputs, val_view
+from app import ai_kit_view, etf_view, feature_view, live_quote, refresh_window, report_view, stock_pack, swing_v2_view, val_inputs, val_view
 from screener import river, val_card
 from screener.classify import is_financial_cls
 
@@ -924,6 +924,12 @@ a.thc-toplink:hover{border-color:var(--thc-soft);color:var(--thc-ink)!important;
 
 /* 估值卡：數值由 val_view 提供，這裡只排版。 */
 .val-price{font:600 2.7rem var(--thc-mono);color:var(--thc-ink);}
+/* 現價按鈕（連點 3 次更新盤中價）：外觀要跟 .val-price 一模一樣，看不出是按鈕 */
+.st-key-_px_live_btn button,.st-key-_px_live_btn button:hover,.st-key-_px_live_btn button:focus,
+.st-key-_px_live_btn button:focus-visible,.st-key-_px_live_btn button:active{
+  font:600 2.7rem var(--thc-mono);color:var(--thc-ink);background:none;border:0;box-shadow:none;outline:none;
+  padding:0;min-height:0;justify-content:flex-start;cursor:default;touch-action:manipulation;}
+.st-key-_px_live_btn button p{font:inherit;color:inherit;margin:0;}
 .val-sub,.val-hint,[data-testid="stMarkdownContainer"] p.val-sub{font-size:.78rem;color:var(--thc-faint);margin:.25rem 0 0;}
 .val-label{margin-top:1rem;font-weight:600;}
 .val-tri{display:flex;gap:.5rem;margin:.5rem 0;}
@@ -2050,8 +2056,25 @@ def _ensure_valuation_multiples() -> None:
     val_inputs.ensure_multiples()
 
 
-def _val_card(d: dict, code: str) -> tuple:
-    """同一頁只組裝並計算一次；明確傳入既有 bundle 模組。"""
+@st.cache_resource
+def _live_throttle() -> "live_quote.Throttle":
+    """盤中成交價的全站冷卻（30 秒對外只打一次）。"""
+    return live_quote.Throttle()
+
+
+@st.fragment
+def _px_live_button(code: str, price_text: str) -> None:
+    """現價數字本身是按鈕：5 秒內連點 3 次才抓一次盤中成交價（隱藏功能，2026-12-08）。"""
+    if st.button(price_text, key="_px_live_btn", type="tertiary"):
+        clicks, fire = live_quote.click_step(st.session_state.get("_px_clicks", []), time.monotonic())
+        st.session_state["_px_clicks"] = clicks
+        if fire:
+            st.session_state["_px_live"] = {code: _live_throttle().get(code, live_quote.fetch)}
+            st.rerun()
+
+
+def _val_card(d: dict, code: str, live=None) -> tuple:
+    """同一頁只組裝並計算一次；明確傳入既有 bundle 模組。live＝盤中成交價（只有個股查詢頁帶）。"""
     import bundle_data as bd
     try:
         asof = pd.Timestamp(_taipei_today())
@@ -2059,7 +2082,11 @@ def _val_card(d: dict, code: str) -> tuple:
         inputs = val_inputs.card_inputs(code, asof, _stock_class(code), bundle=bd)
         if "missing" in inputs:
             return None, inputs
-        return val_card.build_card(**inputs), inputs
+        px2, applied = live_quote.with_live_price(inputs["px"], live)
+        card = val_card.build_card(**{**inputs, "px": px2})
+        if applied:
+            card["px_live"] = {"date": live.trade_date, "time": live.trade_time[:5]}
+        return card, inputs
     except Exception as e:
         return None, {"error": f"估值卡算不出來：{type(e).__name__}: {e}"}
 
@@ -2085,14 +2112,16 @@ def _price_tri(tri) -> str:
         f'<div>{_esc(label)}<strong>{_esc(value)}</strong></div>' for label, value in tri) + '</div>'
 
 
-def _valuation_block(d: dict, label: str = "", code: str = "", full: bool = True) -> tuple:
+def _valuation_block(d: dict, label: str = "", code: str = "", full: bool = True,
+                     live_ok: bool = False) -> tuple:
     """估值速覽只畫 val_view 的字串，並將同一次計算交給河流圖。"""
     st.markdown("#### 💰 估值速覽")
     meta = _load("stock_class.json") or {}
     coverage = val_view.coverage_line(meta)
     if coverage:
         st.caption(coverage)
-    card, inputs = _val_card(d, code)
+    live = st.session_state.get("_px_live", {}).get(code) if live_ok else None
+    card, inputs = _val_card(d, code, live)
     if card is None:
         st.caption(val_view.MSG_NO_MULTIPLES if "missing" in inputs else inputs["error"])
         return card, inputs
@@ -2101,8 +2130,12 @@ def _valuation_block(d: dict, label: str = "", code: str = "", full: bool = True
     cpx, ceps = st.container(key="valcards").columns(2)
     p = v.price
     with cpx.container(border=True, key="valcard_px"):
-        body = f'<b>{_esc(p.head)}</b><div class="val-sub">{_esc(p.head_sub)}</div>'
-        body += f'<div class="val-price">{_esc(p.price)}</div><div class="val-sub">{_esc(p.price_sub)}</div>'
+        head = f'<b>{_esc(p.head)}</b><div class="val-sub">{_esc(p.head_sub)}</div>'
+        price_html = f'<div class="val-price">{_esc(p.price)}</div>'
+        body = f'<div class="val-sub">{_esc(p.price_sub)}</div>'
+        note = val_view.live_note(live, card.get("px_date")) if live_ok else None
+        if note:
+            body += f'<div class="val-sub">{_esc(note)}</div>'
         if p.tri_label:
             body += f'<div class="val-label">{_esc(p.tri_label)}</div><div class="val-hint">{_esc(p.tri_hint)}</div>'
         if p.tri:
@@ -2128,7 +2161,12 @@ def _valuation_block(d: dict, label: str = "", code: str = "", full: bool = True
                 body += _price_tri(p.fwd_tri)
             elif p.fwd_note:
                 body += f'<p class="val-sub">{_esc(p.fwd_note)}</p>'
-        st.markdown(body, unsafe_allow_html=True)
+        if live_ok:      # 現價數字改成可點的按鈕（連點 3 次更新盤中價）
+            st.markdown(head, unsafe_allow_html=True)
+            _px_live_button(code, p.price)
+            st.markdown(body, unsafe_allow_html=True)
+        else:
+            st.markdown(head + price_html + body, unsafe_allow_html=True)
     if v.eps:
         with ceps.container(border=True, key="valcard_fin"):
             for title, sub, value in v.eps.kv:
@@ -2170,11 +2208,12 @@ def _valuation_block(d: dict, label: str = "", code: str = "", full: bool = True
 def _risk_table(d: dict, card: dict) -> None:
     """⑦ 沿用還原價的停損與大量區算法。"""
     import valuation as va
-    rk = va.risk_levels(d["px"])
+    live_px = card["price"] if card.get("px_live") else None   # 盤中價（只換現價，算法不動）
+    rk = va.risk_levels(d["px"], price=live_px)
     if not rk:
         return
     rk["buyable"] = bool(card.get("buy_range") and card["buy_range"].get("where") == "in")
-    rk["hold"] = None if rk["buyable"] else va.hold_stop(d["px"])
+    rk["hold"] = None if rk["buyable"] else va.hold_stop(d["px"], price=live_px)
     st.markdown("**⑦ 停損與大量區（現價在購買區間內給週線進場停損、不在給週線持股停損）**")
     show = bool(rk["buyable"] and rk["stop"])
     sup, at, hd = rk["support"], rk["at"], rk.get("hold")
@@ -2683,7 +2722,7 @@ def _stock_page() -> None:
     card, inputs = None, {}
     if not delisted:
         try:
-            card, inputs = _valuation_block(d, f"{code} {stock_name}".strip(), code)
+            card, inputs = _valuation_block(d, f"{code} {stock_name}".strip(), code, live_ok=True)
         except Exception as e:  # noqa: BLE001  試算掛掉不連累下面的圖
             st.warning(f"估值速覽算不出來：{type(e).__name__}: {e}")
         try:
@@ -2757,7 +2796,10 @@ def _stock_page() -> None:
         st.dataframe(_qf_display(_raw), use_container_width=True)
 
     st.divider()
-    st.caption("不即時抓單股資料（PRD 明定的紅線）。攤開數據讓人／AI 判斷，"
+    _live = (card or {}).get("px_live")
+    st.caption((f"已手動更新一次盤中成交價（{_live['time']}），其餘都是收盤後數據。" if _live
+                else "不即時抓單股資料（PRD 明定的紅線）。")
+               + "攤開數據讓人／AI 判斷，"
                "**不打分、不給買賣建議**（PRD §4.1）。"
                "雲端只服務 bundle 內的股票（約 1000-1980 檔，視資料表而定——不是只有候選池"
                "篩選用的前 500 大，帶哪一檔的代號都可以查）。")

@@ -586,3 +586,25 @@ def test_買進區間停用中_不給區間但持股停損照給():
     assert r["risk"]["paused"] is True and r["risk"]["buyable"] is False
     assert r["risk"]["hold"] is not None
     assert r["band"] is not None                                 # 三段價照給
+
+
+def test_risk_levels_現價覆寫():
+    d = _ohlcv()
+    base = va.risk_levels(d)
+    rk = va.risk_levels(d, price=90.0)
+    assert rk["price"] == 90.0 and rk["watr"] == base["watr"]
+    assert rk["stop"] == 90.0 - va.STOP_WATR_MULT * rk["watr"]
+
+
+@pytest.mark.parametrize("bad", [None, 0, -1, float("nan")])
+def test_risk_levels_覆寫值不合法照舊(bad):
+    d = _ohlcv()
+    assert va.risk_levels(d, price=bad) == va.risk_levels(d)
+
+
+def test_hold_stop_現價覆寫():
+    d = _flat_fri()
+    base = va.hold_stop(d)
+    hd = va.hold_stop(d, price=88.0)
+    assert hd["price"] == 88.0 and hd["line"] == base["line"]
+    assert hd["dist"] == hd["line"] / 88.0 - 1
