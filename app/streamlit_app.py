@@ -929,7 +929,8 @@ a.thc-toplink:hover{border-color:var(--thc-soft);color:var(--thc-ink)!important;
 .st-key-_px_live_btn button:focus-visible,.st-key-_px_live_btn button:active{
   font:600 2.7rem var(--thc-mono);color:var(--thc-ink);background:none;border:0;box-shadow:none;outline:none;
   padding:0;min-height:0;justify-content:flex-start;cursor:default;touch-action:manipulation;}
-.st-key-_px_live_btn button p{font:inherit;color:inherit;margin:0;}
+.st-key-_px_live_btn button *{font:inherit;color:inherit;margin:0;line-height:inherit;}
+.stApp .st-key-_px_live_btn button,.stApp .st-key-_px_live_btn button *{font-family:var(--thc-mono)!important;}
 .val-sub,.val-hint,[data-testid="stMarkdownContainer"] p.val-sub{font-size:.78rem;color:var(--thc-faint);margin:.25rem 0 0;}
 .val-label{margin-top:1rem;font-weight:600;}
 .val-tri{display:flex;gap:.5rem;margin:.5rem 0;}
@@ -2085,7 +2086,7 @@ def _val_card(d: dict, code: str, live=None) -> tuple:
         px2, applied = live_quote.with_live_price(inputs["px"], live)
         card = val_card.build_card(**{**inputs, "px": px2})
         if applied:
-            card["px_live"] = {"date": live.trade_date, "time": live.trade_time[:5]}
+            card["px_live"] = {"date": live.trade_date, "time": (live.trade_time or "")[:5]}
         return card, inputs
     except Exception as e:
         return None, {"error": f"估值卡算不出來：{type(e).__name__}: {e}"}
