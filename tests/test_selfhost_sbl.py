@@ -107,6 +107,9 @@ def test_parse_tpex_實際回應_列數與006201(tpex):
 def test_parse_twse_非交易日回NO_DATA(capsys):
     """stat="很抱歉，沒有符合條件的資料!"（其他鍵缺）→ (None, NO_DATA)，不印 warning。"""
     assert S.parse_twse({"stat": "很抱歉，沒有符合條件的資料!"}, DAY) == (None, S.NO_DATA)
+    # 2026-12-09 實測週六（12-06）的真實回應：stat OK、data 空、groups 空
+    sat = {"stat": "OK", "date": "20261206", "fields": S.FIELDS_TWSE, "data": [], "groups": []}
+    assert S.parse_twse(sat, date(2026, 12, 6)) == (None, S.NO_DATA)
     assert capsys.readouterr().out == ""
 
 

@@ -127,7 +127,7 @@ def parse(payload: list | None, now: datetime | None = None) -> tuple[pd.DataFra
     """官方 list → (表, 狀態)。now 預設台北現在（測試會傳）。
     None／空 list → (None, ERROR)。任一列缺 FIELD_MAP 的鍵 → (None, ERROR)。Date 不只一個值或轉不動 → (None, ERROR)。
     Date == now.date() 且 now.time() < READY → (None, TOO_EARLY)。代號過濾後檔數 < MIN_TICKERS → (None, ERROR)。
-    volume == 0 的列價格全 NaN（不管官方給什麼）。做合理性檢查（見檔頭）。否則 (表, OK)，src=official。
+    volume == 0 的列 avg／high／low／last 全 NaN（不管官方給什麼）；prev_avg 是前一日均價，照官方值保留（"0"／空仍是 NaN）。做合理性檢查（見檔頭）。否則 (表, OK)，src=official。
     任何 ERROR 都印 ::warning:: 說是哪一關。"""
     now = now or datetime.now(TZ)
 
@@ -276,7 +276,7 @@ def _read(out: Path = OUT) -> pd.DataFrame:
 
 def main(argv=None, now: datetime | None = None) -> int:
     """CLI（見檔頭用法）。路徑一律在呼叫時讀模組層 `OUT`（測試會 monkeypatch）。
-    - 無參數：fetch_latest(now)；TOO_EARLY → 印「回應是今天盤中快照（Time …），READY 後再跑」回 1、不寫；
+    - 無參數：fetch_latest(now)；TOO_EARLY → 印「回應是今天的盤中快照，台北 HH:MM（READY）後再跑」回 1、不寫；
       ERROR → ::error:: 回 1。OK → merge_rows → write；印「資料日期 YYYY-MM-DD｜快照 HH:MM:SS｜N 檔（有成交 M）｜
       新增 X 列｜overridden Y｜累積 W 天」回 0。
     - --import-tsd ROOT：merge_rows(新匯入當 old、舊檔當 new) → write；印「匯入新增 X 列｜累積 W 天｜最早…最晚…」回 0。
@@ -312,7 +312,7 @@ def main(argv=None, now: datetime | None = None) -> int:
         return 0
     latest, status = fetch_latest(now)
     if status == TOO_EARLY:
-        print("回應是今天盤中快照（Time …），READY 後再跑", file=sys.stderr)
+        print(f"回應是今天的盤中快照，台北 {READY:%H:%M} 後再跑", file=sys.stderr)
         return 1
     if status != OK:
         print("::error::興櫃官方抓取失敗", file=sys.stderr)

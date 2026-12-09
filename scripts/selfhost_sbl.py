@@ -167,13 +167,14 @@ def _finish(rows: list[list], day: date, market: str) -> tuple[pd.DataFrame | No
 
 def parse_twse(payload: dict | None, day: date) -> tuple[pd.DataFrame | None, str]:
     """上市回應 → (表, 狀態)。
-    None／不是 dict → (None, ERROR)。stat != "OK" → (None, NO_DATA)。
+    None／不是 dict → (None, ERROR)。stat != "OK"，或 data 空 → (None, NO_DATA)
+    （2026-12-09 實測：週六回 stat "OK"＋data []＋groups []，所以 data 空要在 groups 檢查之前判）。
     以下任一 → (None, ERROR) 並印 ::warning:: 說明哪一關：fields（strip 後）≠ FIELDS_TWSE；groups 算出的借券段起始欄
     ≠ SBL_START_COL（groups 缺也算）；date ≠ day；不符比例 > BAD_MAX；清理後列數 < MIN_ROWS["TW"]。
     否則 (表, OK)。"""
     if not isinstance(payload, dict):
         return None, ERROR
-    if payload.get("stat") != "OK":
+    if payload.get("stat") != "OK" or not payload.get("data"):
         return None, NO_DATA
     fields = [str(f).strip() for f in payload.get("fields") or []]
     if fields != FIELDS_TWSE:
