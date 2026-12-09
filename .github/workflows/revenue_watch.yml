@@ -70,7 +70,8 @@ jobs:
       - name: 抓 MOPS 月營收彙總頁
         id: collect
         continue-on-error: true
-        timeout-minutes: 5
+        # 7＝原 5 分＋回 0 列重抓最多兩市場各等 60 秒（2026-12-09）
+        timeout-minutes: 7
         run: python scripts/revenue_mops_collect.py
       - name: 拉上游 bundle
         env:

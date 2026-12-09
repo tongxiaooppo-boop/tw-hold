@@ -58,6 +58,38 @@ def fetch(url: str, tries: int = 4) -> tuple[bytes | None, str | None]:
     return None, last
 
 
+# 回 0 列時再抓的等待秒數（2026-12-09 加）：12/5、12/8 兩次 18:47 班上市上櫃同時回 0 列、
+# 23:23 晚班又正常。等一下重抓，分得出「來源暫時回空」還是「一直被擋」。
+# 合計最多多等 60 秒／市場，step timeout 已一併放寬。
+EMPTY_RETRY_WAITS = (20, 40)
+
+
+def fetch_rows(market: str, period: pd.Period, had: int,
+               waits: tuple[int, ...] = EMPTY_RETRY_WAITS
+               ) -> tuple[pd.DataFrame | None, bytes | None, str | None]:
+    """抓一個市場並解析。之前已有 had 家、這次卻 0 列時，照 waits 等一下重抓。
+
+    回傳 (df, raw, err)：err 非空＝失敗；每次 0 列都記回應大小，寫進 err 供事後判斷。
+    """
+    url = rm.page_url(market, period)
+    sizes: list[str] = []
+    for k in range(len(waits) + 1):
+        if k:
+            print(f"[RETRY] {market} 回 0 列，{waits[k - 1]} 秒後重抓（第 {k} 次）")
+            time.sleep(waits[k - 1])
+        raw, err = fetch(url)
+        if err:
+            return None, None, err
+        df = rm.parse_page(rm.decode(raw), market, period)
+        if not (df.empty and had):
+            if sizes:
+                print(f"[RETRY] {market} 重抓成功（之前 0 列的回應：{'、'.join(sizes)}）")
+            return df, raw, None
+        sizes.append(f"{len(raw):,} bytes")
+    return None, None, (f"回應 0 列（之前已有 {had} 家，疑似被擋；"
+                        f"抓 {len(sizes)} 次，回應大小 {'、'.join(sizes)}）")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--period", help="YYYY-MM，預設＝台北今天的上個月")
@@ -83,25 +115,16 @@ def main() -> int:
     for i, market in enumerate(rm.MARKETS):
         if i:
             time.sleep(5)
-        url = rm.page_url(market, period)
-        raw, err = fetch(url)
+        had = 0 if existing is None else int((existing["market"] == market).sum())
+        # 之前已收到過這個市場、這次 0 列＝空回應／被擋，不是「還沒人公布」（重抓後仍 0 列才算失敗）
+        df, raw, err = fetch_rows(market, period, had)
         if err:
             failed.append(market)
             print(f"[FAIL] {market} {err}")
             findings += cp.failed(f"月營收 {market}", err, level="red")
             log.append({"run_at": now, "period": str(period), "market": market,
-                        "rows": None, "error": err})
-            continue
-        df = rm.parse_page(rm.decode(raw), market, period)
-        had = 0 if existing is None else int((existing["market"] == market).sum())
-        if df.empty and had:
-            # 之前已收到過這個市場、這次 0 列＝空回應／被擋，不是「還沒人公布」
-            err = f"回應 0 列（之前已有 {had} 家，疑似被擋）"
-            failed.append(market)
-            print(f"[FAIL] {market} {err}")
-            findings += cp.failed(f"月營收 {market}", err, level="red")
-            log.append({"run_at": now, "period": str(period), "market": market,
-                        "rows": 0, "error": err})
+                        "rows": 0 if err.startswith("回應 0 列") else None,
+                        "error": err})
             continue
         print(f"[OK]   {market:<5} {period} {len(df):>5} 家  ({len(raw):,} bytes)")
         log.append({"run_at": now, "period": str(period), "market": market,

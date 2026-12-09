@@ -142,3 +142,44 @@ def test_公布期_18號中午後不在():
 
 def test_公布期_19號不在():
     assert rm.in_window(pd.Timestamp("2026-12-19 07:47")) is False
+
+
+# ── 回 0 列重抓（scripts/revenue_mops_collect.fetch_rows，2026-12-09）──────────
+
+def _collect_mod(monkeypatch, pages):
+    """載入收集腳本，fetch 依序回 pages（bytes），sleep 不真的等。"""
+    import importlib.util
+    from pathlib import Path
+    p = Path(__file__).resolve().parents[1] / "scripts" / "revenue_mops_collect.py"
+    spec = importlib.util.spec_from_file_location("revenue_mops_collect_t", p)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    it = iter(pages)
+    calls = []
+    monkeypatch.setattr(m, "fetch", lambda url: (calls.append(url) or (next(it), None)))
+    monkeypatch.setattr(m.time, "sleep", lambda s: None)
+    return m, calls
+
+
+_EMPTY = "<html><b>上市公司115年9月份(累計與當月)營業收入統計表</b><h3>查無資料</h3></html>".encode("cp950")
+_FULL = _page([_row("2330", "台積電", "1", "1", "1", "1", "1")]).encode("cp950")
+
+
+def test_fetch_rows_retries_empty_then_succeeds(monkeypatch):
+    m, calls = _collect_mod(monkeypatch, [_EMPTY, _FULL])
+    df, raw, err = m.fetch_rows("TWSE", P, had=465, waits=(20, 40))
+    assert err is None and len(df) == 1 and len(calls) == 2
+
+
+def test_fetch_rows_gives_up_after_waits_and_reports_sizes(monkeypatch):
+    m, calls = _collect_mod(monkeypatch, [_EMPTY, _EMPTY, _EMPTY])
+    df, raw, err = m.fetch_rows("TWSE", P, had=465, waits=(20, 40))
+    assert df is None and len(calls) == 3
+    assert err.startswith("回應 0 列") and "抓 3 次" in err and "bytes" in err
+
+
+def test_fetch_rows_no_retry_when_nothing_seen_before(monkeypatch):
+    # 之前 0 家＝公布期初還沒人公布，0 列是正常，不重抓
+    m, calls = _collect_mod(monkeypatch, [_EMPTY])
+    df, raw, err = m.fetch_rows("TWSE", P, had=0, waits=(20, 40))
+    assert err is None and df.empty and len(calls) == 1
