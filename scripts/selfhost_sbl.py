@@ -57,6 +57,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time as time_mod
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
@@ -105,18 +106,63 @@ OK, NO_DATA, TOO_EARLY, ERROR = "ok", "no_data", "too_early", "error"
 
 def _get_json(url: str, retries: int = _retry.TRIES) -> dict | None:
     """requests＋UA、timeout 60 → r.json()；失敗走 _retry.wait_after_failure；全失敗回 None。（照 selfhost_tdcc._get_text）"""
-    ...
+    for i in range(retries):
+        try:
+            r = requests.get(url, headers=UA, timeout=60)
+            r.raise_for_status()
+            return r.json()
+        except Exception as e:
+            print(f"請求失敗（第 {i + 1} 次）：{_retry.short_err(e)}", file=sys.stderr)
+            _retry.wait_after_failure(i)
+    return None
 
 
 def _num(v) -> int:
     """官方數字字串 → int：去千分位、strip；""／"-"／"--"／None → 0。轉不動 → raise ValueError。"""
-    ...
+    if v is None:
+        return 0
+    text = str(v).replace(",", "").strip()
+    if text in ("", "-", "--"):
+        return 0
+    return int(text)
 
 
 def _rows_to_frame(rows: list[list], day: date, market: str) -> tuple[pd.DataFrame, int]:
     """data 列（15 欄）→ COLS（src=official）。丟：欄數 < 15、代號 strip 後不符 TICKER_PATTERN（含合計列）。
     恆等式不符的列丟掉；回 (表, 不符列數)。數字轉不動的列也算不符。"""
-    ...
+    import re
+
+    out, bad = [], 0
+    for row in rows:
+        if not isinstance(row, (list, tuple)) or len(row) < 15:
+            continue
+        ticker = str(row[0]).strip()
+        if not re.fullmatch(TICKER_PATTERN, ticker):
+            continue
+        try:
+            nums = [_num(v) for v in (*row[2:8], *row[8:14])]
+        except (ValueError, TypeError):
+            bad += 1
+            continue
+        sbl_prev, sbl_sell, sbl_return, sbl_adj, sbl_balance = nums[6:11]
+        if abs(sbl_prev + sbl_sell - sbl_return + sbl_adj - sbl_balance) > IDENT_TOL:
+            bad += 1
+            continue
+        out.append([pd.Timestamp(day), ticker, market, *nums, str(row[14]).strip(), SRC_OFFICIAL])
+    return _typed(pd.DataFrame(out, columns=COLS)), bad
+
+
+def _finish(rows: list[list], day: date, market: str) -> tuple[pd.DataFrame | None, str]:
+    """parse 共用收尾：清理、不符比例、最少列數。"""
+    df, bad = _rows_to_frame(rows, day, market)
+    total = len(df) + bad
+    if total and bad / total > BAD_MAX:
+        print(f"::warning::{market} 恆等式不符 {bad}/{total} 超過 {BAD_MAX:.0%}，整張拒收", file=sys.stdout)
+        return None, ERROR
+    if len(df) < MIN_ROWS[market]:
+        print(f"::warning::{market} 清理後只剩 {len(df)} 列 < {MIN_ROWS[market]}，視為截斷拒收", file=sys.stdout)
+        return None, ERROR
+    return df, OK
 
 
 def parse_twse(payload: dict | None, day: date) -> tuple[pd.DataFrame | None, str]:
@@ -125,7 +171,26 @@ def parse_twse(payload: dict | None, day: date) -> tuple[pd.DataFrame | None, st
     以下任一 → (None, ERROR) 並印 ::warning:: 說明哪一關：fields（strip 後）≠ FIELDS_TWSE；groups 算出的借券段起始欄
     ≠ SBL_START_COL（groups 缺也算）；date ≠ day；不符比例 > BAD_MAX；清理後列數 < MIN_ROWS["TW"]。
     否則 (表, OK)。"""
-    ...
+    if not isinstance(payload, dict):
+        return None, ERROR
+    if payload.get("stat") != "OK":
+        return None, NO_DATA
+    fields = [str(f).strip() for f in payload.get("fields") or []]
+    if fields != FIELDS_TWSE:
+        print("::warning::TWT93U 欄名與預期不符，整張拒收", file=sys.stdout)
+        return None, ERROR
+    groups = payload.get("groups")
+    try:
+        start = sum(int(g["span"]) for g in groups[:2]) if isinstance(groups, list) and len(groups) >= 3 else None
+    except (KeyError, TypeError, ValueError):
+        start = None
+    if start != SBL_START_COL:
+        print(f"::warning::TWT93U groups 借券段起始欄 {start} ≠ {SBL_START_COL}，整張拒收", file=sys.stdout)
+        return None, ERROR
+    if str(payload.get("date")) != f"{day:%Y%m%d}":
+        print(f"::warning::TWT93U 回應日期 {payload.get('date')} ≠ 請求 {day:%Y%m%d}，整張拒收", file=sys.stdout)
+        return None, ERROR
+    return _finish(payload.get("data") or [], day, "TW")
 
 
 def parse_tpex(payload: dict | None, day: date) -> tuple[pd.DataFrame | None, str]:
@@ -133,7 +198,20 @@ def parse_tpex(payload: dict | None, day: date) -> tuple[pd.DataFrame | None, st
     None／不是 dict → (None, ERROR)。tables 空或 data 空 → (None, NO_DATA)。
     以下任一 → (None, ERROR) 並印 ::warning::：fields（strip 後）≠ FIELDS_TPEX；頂層 date ≠ day；
     不符比例 > BAD_MAX；清理後列數 < MIN_ROWS["TWO"]。否則 (表, OK)。"""
-    ...
+    if not isinstance(payload, dict):
+        return None, ERROR
+    tables = payload.get("tables")
+    if not tables or not isinstance(tables[0], dict) or not tables[0].get("data"):
+        return None, NO_DATA
+    table = tables[0]
+    fields = [str(f).strip() for f in table.get("fields") or []]
+    if fields != FIELDS_TPEX:
+        print("::warning::櫃買借券欄名與預期不符，整張拒收", file=sys.stdout)
+        return None, ERROR
+    if str(payload.get("date")) != f"{day:%Y%m%d}":
+        print(f"::warning::櫃買借券回應日期 {payload.get('date')} ≠ 請求 {day:%Y%m%d}，整張拒收", file=sys.stdout)
+        return None, ERROR
+    return _finish(table["data"], day, "TWO")
 
 
 def fetch_day(day: date, now: datetime | None = None) -> tuple[pd.DataFrame | None, str]:
@@ -141,52 +219,149 @@ def fetch_day(day: date, now: datetime | None = None) -> tuple[pd.DataFrame | No
     day > now.date()，或 day == now.date() 且 now.time() < SAME_DAY_READY → (None, TOO_EARLY)，不發請求。
     兩市場各抓各解析（之間 sleep SLEEP_SEC）：兩邊都 OK → (合併表, OK)；兩邊都 NO_DATA → (None, NO_DATA)；
     其他組合（任一 ERROR，或一邊 OK 一邊 NO_DATA）→ (None, ERROR)。"""
-    ...
+    now = now or datetime.now(TZ)
+    if day > now.date() or (day == now.date() and now.time() < SAME_DAY_READY):
+        return None, TOO_EARLY
+    twse, st_tw = parse_twse(_get_json(URL_TWSE.format(ymd=f"{day:%Y%m%d}")), day)
+    time_mod.sleep(SLEEP_SEC)
+    tpex, st_two = parse_tpex(_get_json(URL_TPEX.format(y=f"{day:%Y}", m=f"{day:%m}", d=f"{day:%d}")), day)
+    if st_tw == OK and st_two == OK:
+        return pd.concat([twse, tpex], ignore_index=True), OK
+    if st_tw == NO_DATA and st_two == NO_DATA:
+        return None, NO_DATA
+    return None, ERROR
 
 
 def latest_ready_day(now: datetime | None = None) -> date:
     """now.time() ≥ SAME_DAY_READY → now.date()；否則 now.date() − 1 天。"""
-    ...
+    now = now or datetime.now(TZ)
+    return now.date() if now.time() >= SAME_DAY_READY else now.date() - timedelta(days=1)
+
+
+def _load_tsd_files(paths: list[Path], market: str) -> pd.DataFrame:
+    """讀指定的 TSD 檔（日期取自檔名）→ COLS；恆等式不符的列丟掉並印筆數。"""
+    parts = []
+    for path in paths:
+        raw = pd.read_csv(path, dtype=str, keep_default_na=False)
+        raw["ticker"] = raw["stock_id"].str.strip()
+        raw = raw.loc[raw.ticker.str.fullmatch(TICKER_PATTERN)].copy()
+        for col in NUM_COLS:
+            cleaned = raw[col].str.replace(",", "", regex=False).str.strip().replace({"": "0", "-": "0", "--": "0"})
+            raw[col] = pd.to_numeric(cleaned, errors="coerce")
+        raw = raw.dropna(subset=NUM_COLS)
+        raw["date"] = pd.Timestamp(date.fromisoformat(path.stem))
+        raw["market"] = market
+        raw["note"] = raw["note"].str.strip()
+        raw["src"] = SRC_TSD
+        parts.append(raw[COLS])
+    if not parts:
+        return _typed(pd.DataFrame(columns=COLS))
+    df = pd.concat(parts, ignore_index=True)
+    ident = (df.sbl_prev + df.sbl_sell - df.sbl_return + df.sbl_adj - df.sbl_balance).abs() <= IDENT_TOL
+    if (~ident).any():
+        print(f"::warning::TSD {market} 恆等式不符丟 {int((~ident).sum())} 列", file=sys.stdout)
+    return _typed(df.loc[ident])
 
 
 def _read_tsd_market(root: Path, market: str, start: date) -> pd.DataFrame:
     """讀 root/TSD_DIRS[market]/*.csv（檔名日期 ≥ start），stock_id→ticker（strip、只留 TICKER_PATTERN），加 market、
     src=tw-stock-data → `_typed`。恆等式不符的列丟掉（印筆數）。目錄不存在 → 回空表。"""
-    ...
+    folder = root / TSD_DIRS[market]
+    if not folder.exists():
+        return _typed(pd.DataFrame(columns=COLS))
+    paths = []
+    for path in sorted(folder.glob("*.csv")):
+        try:
+            if date.fromisoformat(path.stem) >= start:
+                paths.append(path)
+        except ValueError:
+            continue
+    return _load_tsd_files(paths, market)
 
 
 def import_tsd(tsd_root: Path, start: date = HIST_START) -> pd.DataFrame:
     """兩市場 `_read_tsd_market` 合併；兩個都空 → raise FileNotFoundError。"""
-    ...
+    parts = [_read_tsd_market(tsd_root, m, start) for m in MARKETS]
+    if not any((tsd_root / TSD_DIRS[m]).exists() for m in MARKETS):
+        raise FileNotFoundError(f"TSD 借券目錄不存在：{tsd_root}")
+    parts = [p for p in parts if not p.empty]
+    if not parts:
+        return _typed(pd.DataFrame(columns=COLS))
+    return _typed(pd.concat(parts, ignore_index=True))
 
 
 def merge_rows(old: pd.DataFrame, new: pd.DataFrame) -> tuple[pd.DataFrame, int]:
     """同 selfhost_tdcc.merge_rows（KEY 改 (date, ticker)、比對欄改 NUM_COLS＋note）：SRC_PRIORITY 高的勝，同 src 時 new 勝；
     回 (合併後依 KEY 排序的表, official 蓋掉數值不同的 TSD 列數)；該數 > 0 印 ::warning::。"""
-    ...
+    frames = [f for f in (old, new) if not f.empty]
+    if not frames:
+        return _typed(pd.DataFrame(columns=COLS)), 0
+    joined = pd.concat(frames, ignore_index=True)
+    joined["_priority"] = joined["src"].map(SRC_PRIORITY)
+    result = joined.sort_values("_priority", kind="stable").drop_duplicates(KEY, keep="last")[COLS]
+    tsd = old.loc[old.src.eq(SRC_TSD)].drop_duplicates(KEY, keep="last")
+    changes = tsd.merge(result.loc[result.src.eq(SRC_OFFICIAL)], on=KEY, suffixes=("_old", "_new"))
+    different = pd.Series(False, index=changes.index)
+    for col in [*NUM_COLS, "note"]:
+        different |= changes[f"{col}_old"].ne(changes[f"{col}_new"])
+    overridden = int(different.sum())
+    if overridden:
+        print(f"::warning::official 覆蓋不同數值 TSD：{overridden} 筆", file=sys.stdout)
+    return _typed(result.sort_values(KEY).reset_index(drop=True)), overridden
 
 
 def compare(a: pd.DataFrame, b: pd.DataFrame) -> pd.DataFrame:
     """兩表在共同 (date, ticker) 上逐格比 NUM_COLS（相等才算相符）。回每個 date×market 一列：
     date, market, rows（共同列數）, only_a, only_b, ratio（相符格數 / 比較格數）。無共同日 → 空表（有欄名）。"""
-    ...
+    columns = ["date", "market", "rows", "only_a", "only_b", "ratio"]
+    common = set(a.date.unique()) & set(b.date.unique())
+    if not common:
+        return pd.DataFrame(columns=columns)
+    a = a.loc[a.date.isin(common)].drop_duplicates(KEY)
+    b = b.loc[b.date.isin(common)].drop_duplicates(KEY)
+    both = a.merge(b, on=KEY, suffixes=("_a", "_b"))
+    both["_eq"] = sum(both[f"{c}_a"].eq(both[f"{c}_b"]).astype(int) for c in NUM_COLS)
+    only_a = a.merge(b[KEY], on=KEY, how="left", indicator=True).query("_merge == 'left_only'")
+    only_b = b.merge(a[KEY], on=KEY, how="left", indicator=True).query("_merge == 'left_only'")
+    keys = pd.concat([a[["date", "market"]], b[["date", "market"]]]).drop_duplicates().sort_values(["date", "market"])
+    out = []
+    for d, m in keys.itertuples(index=False):
+        sub = both.loc[both.date.eq(d) & both.market_a.eq(m)]
+        n = len(sub)
+        ratio = float(sub["_eq"].sum() / (n * len(NUM_COLS))) if n else 0.0
+        out.append([d, m, n, int(((only_a.date == d) & (only_a.market == m)).sum()),
+                    int(((only_b.date == d) & (only_b.market == m)).sum()), ratio])
+    return pd.DataFrame(out, columns=columns)
 
 
 def _typed(df: pd.DataFrame) -> pd.DataFrame:
     """欄序照 COLS；date→datetime64[ns]（normalize）、ticker／market／note／src→str（note 的 NaN→""）、NUM_COLS→int64。
     空表也回帶 COLS 的空表。"""
-    ...
+    df = df.reindex(columns=COLS).copy()
+    df["date"] = pd.to_datetime(df["date"]).dt.normalize().astype("datetime64[ns]")
+    df["note"] = df["note"].fillna("")
+    for col in ("ticker", "market", "note", "src"):
+        df[col] = df[col].astype(str)
+    for col in NUM_COLS:
+        df[col] = df[col].astype("int64")
+    return df
 
 
 def write(df: pd.DataFrame, out: Path = OUT) -> None:
     """寫 parquet（zstd；ticker 轉 category）。寫前檢查：KEY 不重複、market ⊆ MARKETS、src ⊆ SRC_PRIORITY、
     NUM_COLS 無 NaN、sbl_balance／s_balance ≥ 0；不符 → raise ValueError 不寫。父目錄不存在就建。"""
-    ...
+    if (df.duplicated(KEY).any() or not df.market.isin(MARKETS).all() or not df.src.isin(SRC_PRIORITY).all()
+            or df[NUM_COLS].isna().any().any() or not df.sbl_balance.ge(0).all() or not df.s_balance.ge(0).all()):
+        raise ValueError("sbl 主鍵、市場、來源、空值或負餘額檢查失敗")
+    stored = _typed(df)
+    stored["ticker"] = stored["ticker"].astype("category")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    stored.to_parquet(out, compression="zstd", index=False)
 
 
 def _read(out: Path = OUT) -> pd.DataFrame:
     """OUT 存在 → read_parquet 後 `_typed`；不存在 → `_typed(空表)`。"""
-    ...
+    return _typed(pd.read_parquet(out) if out.exists() else pd.DataFrame(columns=COLS))
 
 
 def main(argv=None, now: datetime | None = None) -> int:
@@ -201,7 +376,109 @@ def main(argv=None, now: datetime | None = None) -> int:
     - --verify-tsd ROOT [--days N]：從 latest_ready_day 往前找 N 個 fetch_day 回 OK 的日子（最多查 LOOKBACK×2 天），
       每天 compare(官方, TSD 同日)；印表；TSD 沒有那天 → 印「官方 D TSD 沒有，略過」不算失敗；
       任一列 ratio < VERIFY_MIN、或一天都沒比到、或 fetch ERROR → 回 1。不寫檔。"""
-    ...
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--date", type=date.fromisoformat)
+    modes.add_argument("--backfill", nargs=2, type=date.fromisoformat, metavar=("A", "B"))
+    modes.add_argument("--import-tsd", type=Path)
+    modes.add_argument("--verify-tsd", type=Path)
+    parser.add_argument("--days", type=int, default=3)
+    args = parser.parse_args(argv)
+    now = now or datetime.now(TZ)
+
+    def summary(df: pd.DataFrame) -> str:
+        return (f"上市 {int(df.market.eq('TW').sum()):,} 檔｜上櫃 {int(df.market.eq('TWO').sum()):,} 檔")
+
+    if args.verify_tsd:
+        found, bad = 0, False
+        day = latest_ready_day(now)
+        for _ in range(LOOKBACK * 2):
+            if found >= args.days:
+                break
+            df, status = fetch_day(day, now)
+            if status == ERROR or status == TOO_EARLY:
+                print(f"::error::{day} 官方抓取失敗", file=sys.stderr)
+                return 1
+            if status == OK:
+                found += 1
+                tsd = pd.concat([_load_tsd_files([args.verify_tsd / TSD_DIRS[m] / f"{day:%Y-%m-%d}.csv"], m)
+                                 for m in MARKETS if (args.verify_tsd / TSD_DIRS[m] / f"{day:%Y-%m-%d}.csv").exists()]
+                                or [_typed(pd.DataFrame(columns=COLS))], ignore_index=True)
+                result = compare(df, tsd)
+                if result.empty:
+                    print(f"官方 {day:%Y-%m-%d} TSD 沒有，略過")
+                else:
+                    print(result.to_string(index=False))
+                    bad = bad or bool(result.ratio.lt(VERIFY_MIN).any())
+            day -= timedelta(days=1)
+            time_mod.sleep(SLEEP_SEC)
+        if found == 0:
+            print("::error::一天都沒比到", file=sys.stderr)
+            return 1
+        return int(bad)
+
+    old = _read(OUT)
+    if args.import_tsd:
+        imported = import_tsd(args.import_tsd)
+        result, _ = merge_rows(imported, old)
+        write(result, OUT)
+        print(f"匯入新增 {len(result) - len(old):,} 列｜累積 {result.date.nunique()} 天｜"
+              f"最早 {result.date.min():%Y-%m-%d} 最晚 {result.date.max():%Y-%m-%d}")
+        return 0
+
+    if args.backfill:
+        start, end = args.backfill
+        have = old.loc[old.src.eq(SRC_OFFICIAL)].groupby("date").market.nunique()
+        done = {d.date() for d, n in have.items() if n >= len(MARKETS)}
+        frames, ok, nodata, failed = [], 0, 0, []
+        day = start
+        while day <= end:
+            if day not in done:
+                df, status = fetch_day(day, now)
+                if status == OK:
+                    frames.append(df)
+                    ok += 1
+                elif status == NO_DATA:
+                    nodata += 1
+                else:
+                    failed.append(f"{day:%Y-%m-%d}")
+                time_mod.sleep(SLEEP_SEC)
+            day += timedelta(days=1)
+        if frames:
+            result, _ = merge_rows(old, pd.concat(frames, ignore_index=True))
+            write(result, OUT)
+        names = "、".join(failed)
+        print(f"OK {ok} 天｜沒資料 {nodata} 天｜失敗 {len(failed)} 天" + (f"：{names}" if failed else ""))
+        return int(bool(failed))
+
+    if args.date:
+        df, status = fetch_day(args.date, now)
+        if status == NO_DATA:
+            print(f"{args.date:%Y-%m-%d} 沒資料（非交易日？）")
+            return 0
+        if status != OK:
+            print(f"::error::{args.date:%Y-%m-%d} 抓取失敗（{status}）", file=sys.stderr)
+            return 1
+    else:
+        df = None
+        day = latest_ready_day(now)
+        for _ in range(LOOKBACK):
+            df, status = fetch_day(day, now)
+            if status == OK:
+                break
+            if status != NO_DATA:
+                print(f"::error::{day:%Y-%m-%d} 抓取失敗（{status}）", file=sys.stderr)
+                return 1
+            day -= timedelta(days=1)
+            time_mod.sleep(SLEEP_SEC)
+        else:
+            print(f"::error::近 {LOOKBACK} 天都沒資料", file=sys.stderr)
+            return 1
+    result, overridden = merge_rows(old, df)
+    write(result, OUT)
+    print(f"資料日期 {df.date.max():%Y-%m-%d}｜{summary(df)}｜新增 {len(result) - len(old):,} 列｜"
+          f"overridden {overridden}｜累積 {result.date.nunique()} 天")
+    return 0
 
 
 if __name__ == "__main__":
