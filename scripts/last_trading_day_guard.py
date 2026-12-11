@@ -19,7 +19,7 @@ import argparse
 import json
 import os
 import sys
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -30,8 +30,10 @@ from reference.trading_calendar import (  # noqa: E402,F401
 # 指定一定要跑的日子（不論是不是當週最後交易日）；平時留空。
 FORCE_RUN_DATES: set[date] = set()
 # 排程（10/7 前 cron 為 23:59、之後 23:58）常被 GitHub 延遲、甚至跨過午夜（2026-10-06 實測延遲約 5 小時，凌晨 04:47 才觸發，被誤判成「10-07 不是最後交易日」而漏收）。
-# 所以台北時間這個鐘點以前觸發的排程（實測本 repo 各排程常延遲 2～9 小時，最長 8.8 小時；下一班深夜 23:58 還遠，中午前的都屬於前一晚那班），視為「前一天深夜那班」，用前一天的日期判斷。
-LATE_CUTOFF_HOUR = 12
+# 排程只有 23:58 這一班，所以 23:58 以前觸發的一定是前一晚那班延遲，一律用前一天的日期判斷。
+# 2026-12-11 改：原本只認中午 12 點前；12/1～12/11 多次延遲 12～21 小時，週四班 12/11（五）15:53 才跑、被當成週五班提早收集（法人未公布、閘門紅），
+# 週五班若拖過週六中午則會被當成休市日整班略過。改 cron 時間要同步改這裡（有測試擋）。
+SCHEDULE_TIME = time(23, 58)
 
 
 def is_last_trading_day_of_week(today: date, closed: set[date]) -> bool:
@@ -47,8 +49,8 @@ def is_last_trading_day_of_week(today: date, closed: set[date]) -> bool:
 
 
 def effective_date(now: datetime, event: str = "schedule") -> date:
-    """排程班次要判斷的「日期」：延遲跨過午夜（台北 00:00～LATE_CUTOFF_HOUR）→ 算前一天；手動觸發不受影響。"""
-    if event == "schedule" and now.hour < LATE_CUTOFF_HOUR:
+    """排程班次要判斷的「日期」：台北 23:58（SCHEDULE_TIME）以前觸發＝前一晚那班延遲 → 算前一天；手動觸發不受影響。"""
+    if event == "schedule" and now.time() < SCHEDULE_TIME:
         return now.date() - timedelta(days=1)
     return now.date()
 

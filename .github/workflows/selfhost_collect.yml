@@ -35,7 +35,7 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75   # 各步上限加總 65 分，要留到閘門與上傳
     env:
       # 資料存哪個 repo 的 Release：預設本 repo；設了變數 DATA_REPO（例 owner/tw-hold-data）＋ secret DATA_REPO_PAT 就改寫到那邊
       # （程式公開、資料放私有 repo——見 README「資料來源與授權」）。gh release 指令一律吃這兩個環境變數，下面不用改。
@@ -114,7 +114,7 @@ jobs:
       - name: 舊日重驗（輪替一段，官方事後更正）
         if: steps.guard.outputs.run == 'true'
         continue-on-error: true
-        timeout-minutes: 10
+        timeout-minutes: 20   # 2026-12-11 首次實跑：櫃買連線逾時重試多，10 分鐘只跑完日線
         run: |
           read S E < <(python -m reference.recheck_window)
           echo "重驗區間 $S ~ $E"

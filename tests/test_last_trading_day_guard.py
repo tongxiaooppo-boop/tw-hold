@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 from datetime import date, datetime
 from pathlib import Path
 
@@ -72,7 +73,7 @@ def test_effective_date_late_schedule_counts_as_previous_day():
     # 2026-10-06 實測：23:59 那班（當時 cron `59 15`；10/7 起改 `58 15`）延遲到 10-07 04:47 才觸發，要算 10-06
     assert g.effective_date(datetime(2026, 10, 7, 4, 47)) == date(2026, 10, 6)
     assert g.effective_date(datetime(2026, 10, 7, 7, 59)) == date(2026, 10, 7 - 1)
-    assert g.effective_date(datetime(2026, 10, 7, 9, 30)) == date(2026, 10, 6)        # 延遲 9.5 小時（本 repo 實測最長約 8.8）
+    assert g.effective_date(datetime(2026, 10, 7, 9, 30)) == date(2026, 10, 6)        # 延遲 9.5 小時
     assert g.effective_date(datetime(2026, 10, 7, 23, 59)) == date(2026, 10, 7)       # 準時
     assert g.effective_date(datetime(2026, 10, 7, 4, 47), "workflow_dispatch") == date(2026, 10, 7)
 
@@ -84,6 +85,24 @@ def test_late_thursday_before_holiday_still_runs():
     # 週五班延遲到週六凌晨：算週五
     d = g.effective_date(datetime(2026, 10, 17, 2, 0))
     assert d == date(2026, 10, 16) and g.decide(d, CLOSED)[0] is True
+
+
+def test_schedule_delayed_past_noon_counts_as_previous_day():
+    # 2026-12-11 實測：週四 23:58 那班延遲 16 小時，週五 15:53 才觸發 → 算週四，不能當成週五班提早收集
+    d = g.effective_date(datetime(2026, 12, 11, 15, 53))
+    assert d == date(2026, 12, 10) and g.decide(d, set())[0] is False
+    # 週五班拖到週六下午、晚上（12-02 實測過延遲 21.5 小時）：仍算週五，不能被當成休市略過
+    for h, m in ((14, 3), (21, 28), (23, 57)):
+        d = g.effective_date(datetime(2026, 12, 12, h, m))
+        assert d == date(2026, 12, 11) and g.decide(d, set())[0] is True
+    # 準時觸發：算當天
+    assert g.effective_date(datetime(2026, 12, 11, 23, 58)) == date(2026, 12, 11)
+
+
+def test_schedule_time_matches_workflow_cron():
+    wf = (Path(__file__).resolve().parents[1] / ".github/workflows/selfhost_collect.yml").read_text(encoding="utf-8")
+    crons = re.findall(r'^\s*- cron: "(\d+) (\d+) ', wf, re.M)
+    assert [((int(h) + 8) % 24, int(m)) for m, h in crons] == [(g.SCHEDULE_TIME.hour, g.SCHEDULE_TIME.minute)]
 
 
 def test_force_dates_cleared():
