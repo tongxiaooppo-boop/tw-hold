@@ -1,47 +1,51 @@
 {
  "datasets": {
   "raw_prices": {
-   "rows": 5019953,
-   "last_date": "2026-12-04",
+   "rows": 5029740,
+   "last_date": "2026-12-11",
    "last_day_counts": {
-    "TW": 1091,
-    "TWO": 865
+    "TW": 1097,
+    "TWO": 863
    }
   },
   "inst": {
-   "rows": 4336965,
-   "last_date": "2026-12-04",
+   "rows": 4345049,
+   "last_date": "2026-12-11",
    "last_day_counts": {
-    "TW": 1075,
-    "TWO": 768
+    "TWO": 776
    }
   },
   "margin": {
-   "rows": 4653037,
-   "last_date": "2026-12-04",
+   "rows": 4660528,
+   "last_date": "2026-12-10",
    "last_day_counts": {
     "TW": 1064,
-    "TWO": 808
+    "TWO": 809
    }
   },
   "corp_actions": {
-   "rows": 18692,
-   "last_date": "2026-12-14"
+   "rows": 18710,
+   "last_date": "2026-12-21"
   },
   "notrade": {
-   "rows": 62869,
-   "last_date": "2026-12-04"
+   "rows": 63062,
+   "last_date": "2026-12-11"
   },
   "refmark": {
-   "rows": 26097,
-   "last_date": "2026-12-04"
+   "rows": 26147,
+   "last_date": "2026-12-11"
   },
   "stophalt": {
    "rows": 25,
    "last_date": "2026-11-14"
   }
  },
- "gate_ok": true,
- "errors": [],
+ "gate_ok": false,
+ "errors": [
+  "inst：最新日 2026-12-11 缺市場 TW",
+  "inst：TW／ETF 本次 0 家，上一期 7 家（門檻 90%）",
+  "inst：TW／股票 本次 0 家，上一期 1,068 家（門檻 90%）",
+  "inst：缺 1 天：2026-12-11"
+ ],
  "warnings": []
 }
