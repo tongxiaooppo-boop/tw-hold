@@ -3,10 +3,10 @@
   "source": "自建 PCF（統一／復華／群益／中信官網每日揭露）",
   "anchor_date": "2026-12-10",
   "market_date": "2026-12-10",
-  "fetched_at": "2026-12-10T15:26:55+00:00",
+  "fetched_at": "2026-12-11T01:37:00+00:00",
   "total_etfs": 6,
-  "synced_etfs": 5,
-  "stale_etfs": 1,
+  "synced_etfs": 6,
+  "stale_etfs": 0,
   "max_span_days": 1,
   "multi_day_etfs": [],
   "funds": {
@@ -86,67 +86,18 @@
     "premium_skipped": false
    },
    "00406A": {
-    "synced": false,
-    "date": "2026-12-09",
-    "moved_n": 0,
-    "lagging": true,
-    "own": {
-     "prev_date": "2026-12-08",
-     "date": "2026-12-09",
-     "span_days": 1,
-     "moved_n": 11,
-     "buys": [
-      "1303",
-      "1326",
-      "1815",
-      "2330",
-      "2454",
-      "3017",
-      "3443",
-      "3711",
-      "5274",
-      "7769"
-     ],
-     "sells": [
-      "3037"
-     ],
-     "names": {
-      "1303": "南亞塑膠工業",
-      "1326": "台灣化學纖維",
-      "1815": "富喬工業",
-      "2330": "台灣積體電路製造",
-      "2454": "聯發科技",
-      "3017": "奇鋐科技",
-      "3037": "欣興電子",
-      "3443": "創意電子",
-      "3711": "日月光投資控股",
-      "5274": "信驊科技",
-      "7769": "鴻勁"
-     },
-     "qty": {
-      "1303": 1000000,
-      "1326": 4000000,
-      "1815": 1000000,
-      "2330": 88000,
-      "2454": 105000,
-      "3017": 180000,
-      "3037": -2535000,
-      "3443": 77000,
-      "3711": 500000,
-      "5274": 35000,
-      "7769": 210000
-     },
-     "exit_notes": {
-      "3037": "出清"
-     }
-    },
-    "aum": 179405822696.0,
-    "aum_prev": 179378403980.0,
-    "navps": 6.425005348482197,
-    "navps_prev": 6.504269656264166,
-    "close": 6.42,
-    "close_date": "2026-12-09",
-    "premium_pct": -0.07790419168102174,
+    "synced": true,
+    "date": "2026-12-10",
+    "prev_date": "2026-12-09",
+    "span_days": 1,
+    "moved_n": 3,
+    "aum": 183069761669.0,
+    "aum_prev": 179405822696.0,
+    "navps": 6.540527193866166,
+    "navps_prev": 6.425005348482197,
+    "close": 6.56,
+    "close_date": "2026-12-10",
+    "premium_pct": 0.2977253294213931,
     "premium_skipped": false
    }
   },
@@ -494,6 +445,63 @@
    "kind": "sell",
    "by_fund": {
     "00992A": -200000
+   },
+   "exit_notes": {}
+  },
+  "3443": {
+   "name": "創意電子",
+   "industry": null,
+   "net_shares": 150000,
+   "net_amount": 985500000,
+   "issuer_count": 1,
+   "consensus": 1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [
+    "00406A"
+   ],
+   "sellers": [],
+   "kind": "buy",
+   "by_fund": {
+    "00406A": 150000
+   },
+   "exit_notes": {}
+  },
+  "3711": {
+   "name": "日月光投資控股",
+   "industry": null,
+   "net_shares": 1383000,
+   "net_amount": 741288000,
+   "issuer_count": 1,
+   "consensus": 1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [
+    "00406A"
+   ],
+   "sellers": [],
+   "kind": "buy",
+   "by_fund": {
+    "00406A": 1383000
+   },
+   "exit_notes": {}
+  },
+  "6515": {
+   "name": "穎崴科技",
+   "industry": null,
+   "net_shares": 103000,
+   "net_amount": 363075000,
+   "issuer_count": 1,
+   "consensus": 1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [
+    "00406A"
+   ],
+   "sellers": [],
+   "kind": "buy",
+   "by_fund": {
+    "00406A": 103000
    },
    "exit_notes": {}
   }
