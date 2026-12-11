@@ -1,10 +1,10 @@
 {
  "_meta": {
-  "asof": "2026-12-10",
-  "built_at": "2026-12-11T19:17:41+08:00",
-  "data_from": "2023-08-28",
-  "adj_last": "2026-12-10",
-  "raw_last": "2026-12-10",
+  "asof": "2026-12-11",
+  "built_at": "2026-12-11T23:27:08+08:00",
+  "data_from": "2023-08-29",
+  "adj_last": "2026-12-11",
+  "raw_last": "2026-12-11",
   "etf_last": "2026-12-11",
   "shares_last": "2026-11-06",
   "raw_source": "merged",
@@ -12,8 +12,8 @@
   "N": 5,
   "filter": {
    "ma": 60,
-   "close_0050": 91.1,
-   "ma_0050": 103.16,
+   "close_0050": 86.15,
+   "ma_0050": 102.81,
    "bear": true
   }
  },
@@ -26,7 +26,7 @@
    "ytd": {
     "year": 2026,
     "ret": 0.993234,
-    "ret_0050": 0.408303,
+    "ret_0050": 0.331782,
     "mdd": -0.131294,
     "n_trades": 35,
     "nav": [
@@ -937,6 +937,10 @@
      [
       "2026-12-10",
       1993234
+     ],
+     [
+      "2026-12-11",
+      1993234
      ]
     ]
    },
@@ -956,33 +960,8 @@
    },
    "signals": [
     {
-     "ticker": "2504",
-     "name": "國產",
-     "taken": false
-    },
-    {
-     "ticker": "6957",
-     "name": "裕慶-KY",
-     "taken": false
-    },
-    {
      "ticker": "1232",
      "name": "大統益",
-     "taken": false
-    },
-    {
-     "ticker": "6782",
-     "name": "視陽",
-     "taken": false
-    },
-    {
-     "ticker": "4105",
-     "name": "東洋",
-     "taken": false
-    },
-    {
-     "ticker": "3703",
-     "name": "欣陸",
      "taken": false
     }
    ],
@@ -1417,7 +1396,7 @@
    "ytd": {
     "year": 2026,
     "ret": 0.440494,
-    "ret_0050": 0.408303,
+    "ret_0050": 0.331782,
     "mdd": -0.21141,
     "n_trades": 43,
     "nav": [
@@ -2328,6 +2307,10 @@
      [
       "2026-12-10",
       1440494
+     ],
+     [
+      "2026-12-11",
+      1440494
      ]
     ]
    },
@@ -2345,18 +2328,7 @@
     "buy": [],
     "sell": []
    },
-   "signals": [
-    {
-     "ticker": "4585",
-     "name": "達明",
-     "taken": false
-    },
-    {
-     "ticker": "2374",
-     "name": "佳能",
-     "taken": false
-    }
-   ],
+   "signals": [],
    "trades": [
     {
      "ticker": "2412",
@@ -2884,7 +2856,7 @@
    "ytd": {
     "year": 2026,
     "ret": -0.151083,
-    "ret_0050": 0.408303,
+    "ret_0050": 0.331782,
     "mdd": -0.413043,
     "n_trades": 29,
     "nav": [
@@ -3795,6 +3767,10 @@
      [
       "2026-12-10",
       848917
+     ],
+     [
+      "2026-12-11",
+      848917
      ]
     ]
    },
@@ -3812,123 +3788,7 @@
     "buy": [],
     "sell": []
    },
-   "signals": [
-    {
-     "ticker": "2466",
-     "name": "冠西電",
-     "taken": false
-    },
-    {
-     "ticker": "1303",
-     "name": "南亞",
-     "taken": false
-    },
-    {
-     "ticker": "1709",
-     "name": "和益",
-     "taken": false
-    },
-    {
-     "ticker": "8099",
-     "name": "大世科",
-     "taken": false
-    },
-    {
-     "ticker": "6672",
-     "name": "騰輝電子-KY",
-     "taken": false
-    },
-    {
-     "ticker": "6957",
-     "name": "裕慶-KY",
-     "taken": false
-    },
-    {
-     "ticker": "6213",
-     "name": "聯茂",
-     "taken": false
-    },
-    {
-     "ticker": "6870",
-     "name": "騰雲",
-     "taken": false
-    },
-    {
-     "ticker": "3374",
-     "name": "精材",
-     "taken": false
-    },
-    {
-     "ticker": "3605",
-     "name": "宏致",
-     "taken": false
-    },
-    {
-     "ticker": "3443",
-     "name": "創意",
-     "taken": false
-    },
-    {
-     "ticker": "6505",
-     "name": "台塑化",
-     "taken": false
-    },
-    {
-     "ticker": "3653",
-     "name": "健策",
-     "taken": false
-    },
-    {
-     "ticker": "6446",
-     "name": "藥華藥",
-     "taken": false
-    },
-    {
-     "ticker": "1815",
-     "name": "富喬",
-     "taken": false
-    },
-    {
-     "ticker": "1326",
-     "name": "台化",
-     "taken": false
-    },
-    {
-     "ticker": "6782",
-     "name": "視陽",
-     "taken": false
-    },
-    {
-     "ticker": "6214",
-     "name": "精誠",
-     "taken": false
-    },
-    {
-     "ticker": "2618",
-     "name": "長榮航",
-     "taken": false
-    },
-    {
-     "ticker": "4770",
-     "name": "上品",
-     "taken": false
-    },
-    {
-     "ticker": "2615",
-     "name": "萬海",
-     "taken": false
-    },
-    {
-     "ticker": "2395",
-     "name": "研華",
-     "taken": false
-    },
-    {
-     "ticker": "2379",
-     "name": "瑞昱",
-     "taken": false
-    }
-   ],
+   "signals": [],
    "trades": [
     {
      "ticker": "2426",
