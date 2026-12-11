@@ -118,7 +118,7 @@ jobs:
 
       - name: 收集 OpenAPI 日線／融資券
         id: collect
-        timeout-minutes: 5
+        timeout-minutes: 8   # 2026-12-11 由 5 放寬：11/16 實跑 282 秒、11/27 249 秒（官方站慢、重試多）
         run: python scripts/selfhost_openapi_daily.py
 
       # K24：停止買賣中名單沒有歷史（只回當天），每班都抓、冪等；週收集再併進 stophalt.parquet。失敗不擋日線上傳。
