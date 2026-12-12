@@ -1,12 +1,12 @@
 {
-  "asof": "2026-12-05",
+  "asof": "2026-12-12",
   "n_tickers": 1995,
   "n_ok": 1995,
   "n_failed": 0,
   "bvps_source": {
-    "treasury": 115,
+    "treasury": 114,
     "official": 0,
-    "capital": 1871,
+    "capital": 1872,
     "reverse": 0,
     "none": 0
   },
@@ -21,8 +21,8 @@
   ],
   "pe_vs_exchange": {
     "n_compared": 1829,
-    "abs_median_p50": 0.00019972787077593424,
-    "abs_median_p90": 0.023759512180327038,
+    "abs_median_p50": 0.000199214825856886,
+    "abs_median_p90": 0.023712446329534134,
     "abs_median_max": 0.5449983795339906,
     "warn": [
       {
@@ -77,8 +77,8 @@
       },
       {
         "ticker": "3716",
-        "median_diff": -0.1456234529545386,
-        "n_months": 11
+        "median_diff": -0.14529166736091897,
+        "n_months": 10
       },
       {
         "ticker": "4806",
@@ -671,11 +671,6 @@
         "n_months": 34
       },
       {
-        "ticker": "6887",
-        "median_diff": -0.0320551440620902,
-        "n_months": 11
-      },
-      {
         "ticker": "7631",
         "median_diff": -0.03174657806194309,
         "n_months": 10
@@ -986,11 +981,6 @@
         "n_months": 9
       },
       {
-        "ticker": "6111",
-        "median_diff": -0.023214236439642266,
-        "n_months": 20
-      },
-      {
         "ticker": "2732",
         "median_diff": -0.022931901625590834,
         "n_months": 66
@@ -999,6 +989,11 @@
         "ticker": "4155",
         "median_diff": -0.022841089532185443,
         "n_months": 45
+      },
+      {
+        "ticker": "6111",
+        "median_diff": -0.022836468563522172,
+        "n_months": 17
       },
       {
         "ticker": "3322",
@@ -1089,6 +1084,11 @@
         "ticker": "8176",
         "median_diff": -0.02053624480095051,
         "n_months": 57
+      },
+      {
+        "ticker": "6887",
+        "median_diff": -0.020315125481778495,
+        "n_months": 10
       },
       {
         "ticker": "3372",
