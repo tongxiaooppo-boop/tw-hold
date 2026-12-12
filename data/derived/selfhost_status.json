@@ -9,15 +9,16 @@
    }
   },
   "inst": {
-   "rows": 4345049,
+   "rows": 4346137,
    "last_date": "2026-12-11",
    "last_day_counts": {
+    "TW": 1088,
     "TWO": 776
    }
   },
   "margin": {
-   "rows": 4660528,
-   "last_date": "2026-12-10",
+   "rows": 4662401,
+   "last_date": "2026-12-11",
    "last_day_counts": {
     "TW": 1064,
     "TWO": 809
@@ -40,12 +41,7 @@
    "last_date": "2026-11-14"
   }
  },
- "gate_ok": false,
- "errors": [
-  "inst：最新日 2026-12-11 缺市場 TW",
-  "inst：TW／ETF 本次 0 家，上一期 7 家（門檻 90%）",
-  "inst：TW／股票 本次 0 家，上一期 1,068 家（門檻 90%）",
-  "inst：缺 1 天：2026-12-11"
- ],
+ "gate_ok": true,
+ "errors": [],
  "warnings": []
 }
