@@ -1,44 +1,15 @@
 {
  "_meta": {
   "schema": 1,
-  "asof": "2026-12-11",
-  "scanned": 625,
+  "asof": "2026-12-14",
+  "scanned": 626,
   "passed": 0,
   "has_margin": true,
   "has_chips": true,
   "new_today": 0,
   "tracking_since": "2026-10-02"
  },
- "dropped": [
-  {
-   "ticker": "1229",
-   "name": "聯華"
-  },
-  {
-   "ticker": "1232",
-   "name": "大統益"
-  },
-  {
-   "ticker": "2501",
-   "name": "國建"
-  }
- ],
- "_prev": {
-  "1229": {
-   "first_seen": "2026-12-10",
-   "streak_days": 1,
-   "name": "聯華"
-  },
-  "1232": {
-   "first_seen": "2026-12-10",
-   "streak_days": 1,
-   "name": "大統益"
-  },
-  "2501": {
-   "first_seen": "2026-12-10",
-   "streak_days": 1,
-   "name": "國建"
-  }
- },
+ "dropped": [],
+ "_prev": {},
  "stocks": []
 }
