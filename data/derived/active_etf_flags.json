@@ -3,10 +3,10 @@
   "source": "自建 PCF（統一／復華／群益／中信官網每日揭露）",
   "anchor_date": "2026-12-17",
   "market_date": "2026-12-17",
-  "fetched_at": "2026-12-17T15:46:59+00:00",
+  "fetched_at": "2026-12-17T21:18:36+00:00",
   "total_etfs": 6,
-  "synced_etfs": 5,
-  "stale_etfs": 1,
+  "synced_etfs": 6,
+  "stale_etfs": 0,
   "max_span_days": 1,
   "multi_day_etfs": [],
   "funds": {
@@ -86,67 +86,18 @@
     "premium_skipped": false
    },
    "00406A": {
-    "synced": false,
-    "date": "2026-12-16",
-    "moved_n": 0,
-    "lagging": true,
-    "own": {
-     "prev_date": "2026-12-15",
-     "date": "2026-12-16",
-     "span_days": 1,
-     "moved_n": 12,
-     "buys": [
-      "2059",
-      "2330",
-      "2368",
-      "2383",
-      "2395",
-      "3017",
-      "3037",
-      "3711",
-      "6285",
-      "6510",
-      "6515",
-      "6805"
-     ],
-     "sells": [],
-     "names": {
-      "2059": "川湖科技",
-      "2330": "台灣積體電路製造",
-      "2368": "金像電子",
-      "2383": "台光電子材料",
-      "2395": "研華",
-      "3017": "奇鋐科技",
-      "3037": "欣興電子",
-      "3711": "日月光投資控股",
-      "6285": "啟碁科技",
-      "6510": "中華精測科技",
-      "6515": "穎崴科技",
-      "6805": "富世達股份有限公司"
-     },
-     "qty": {
-      "2059": 30000,
-      "2330": 210000,
-      "2368": 88000,
-      "2383": 60000,
-      "2395": 236000,
-      "3017": 237000,
-      "3037": 1600000,
-      "3711": 232000,
-      "6285": 252000,
-      "6510": 36000,
-      "6515": 25000,
-      "6805": 242000
-     },
-     "exit_notes": {}
-    },
-    "aum": 185203545840.0,
-    "aum_prev": 173257496433.0,
-    "navps": 6.138856615429409,
-    "navps_prev": 5.9110943158647045,
-    "close": 6.16,
-    "close_date": "2026-12-16",
-    "premium_pct": 0.344418934911251,
+    "synced": true,
+    "date": "2026-12-17",
+    "prev_date": "2026-12-16",
+    "span_days": 1,
+    "moved_n": 7,
+    "aum": 194589054718.0,
+    "aum_prev": 185203545840.0,
+    "navps": 6.446748443532882,
+    "navps_prev": 6.138856615429409,
+    "close": 6.47,
+    "close_date": "2026-12-17",
+    "premium_pct": 0.3606710680706469,
     "premium_skipped": false
    }
   },
@@ -177,19 +128,21 @@
   "3443": {
    "name": "創意",
    "industry": null,
-   "net_shares": 64000,
-   "net_amount": 441280000,
-   "issuer_count": 1,
-   "consensus": 1,
-   "consensus_strong": false,
+   "net_shares": 154000,
+   "net_amount": 1061830000,
+   "issuer_count": 2,
+   "consensus": 2,
+   "consensus_strong": true,
    "span_days": 1,
    "buyers": [
+    "00406A",
     "00981A"
    ],
    "sellers": [],
-   "kind": "buy",
+   "kind": "consensus_buy",
    "by_fund": {
-    "00981A": 64000
+    "00981A": 64000,
+    "00406A": 90000
    },
    "exit_notes": {}
   },
@@ -257,19 +210,21 @@
   "2330": {
    "name": "台積電",
    "industry": null,
-   "net_shares": 80000,
-   "net_amount": 167200000,
-   "issuer_count": 1,
-   "consensus": 1,
-   "consensus_strong": false,
+   "net_shares": 550000,
+   "net_amount": 1149500000,
+   "issuer_count": 2,
+   "consensus": 2,
+   "consensus_strong": true,
    "span_days": 1,
    "buyers": [
-    "00403A"
+    "00403A",
+    "00406A"
    ],
    "sellers": [],
-   "kind": "buy",
+   "kind": "consensus_buy",
    "by_fund": {
-    "00403A": 80000
+    "00403A": 80000,
+    "00406A": 470000
    },
    "exit_notes": {}
   },
@@ -333,19 +288,21 @@
   "3017": {
    "name": "奇鋐",
    "industry": null,
-   "net_shares": 100000,
-   "net_amount": 258000000,
-   "issuer_count": 1,
-   "consensus": 1,
-   "consensus_strong": false,
+   "net_shares": 300000,
+   "net_amount": 774000000,
+   "issuer_count": 2,
+   "consensus": 2,
+   "consensus_strong": true,
    "span_days": 1,
    "buyers": [
-    "00403A"
+    "00403A",
+    "00406A"
    ],
    "sellers": [],
-   "kind": "buy",
+   "kind": "consensus_buy",
    "by_fund": {
-    "00403A": 100000
+    "00403A": 100000,
+    "00406A": 200000
    },
    "exit_notes": {}
   },
@@ -519,6 +476,82 @@
    "kind": "buy",
    "by_fund": {
     "00982A": 378000
+   },
+   "exit_notes": {}
+  },
+  "2308": {
+   "name": "台達電子工業",
+   "industry": null,
+   "net_shares": 300000,
+   "net_amount": 310500000,
+   "issuer_count": 1,
+   "consensus": 1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [
+    "00406A"
+   ],
+   "sellers": [],
+   "kind": "buy",
+   "by_fund": {
+    "00406A": 300000
+   },
+   "exit_notes": {}
+  },
+  "2454": {
+   "name": "聯發科技",
+   "industry": null,
+   "net_shares": 71000,
+   "net_amount": 256310000,
+   "issuer_count": 1,
+   "consensus": 1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [
+    "00406A"
+   ],
+   "sellers": [],
+   "kind": "buy",
+   "by_fund": {
+    "00406A": 71000
+   },
+   "exit_notes": {}
+  },
+  "6510": {
+   "name": "中華精測科技",
+   "industry": null,
+   "net_shares": 150000,
+   "net_amount": 327000000,
+   "issuer_count": 1,
+   "consensus": 1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [
+    "00406A"
+   ],
+   "sellers": [],
+   "kind": "buy",
+   "by_fund": {
+    "00406A": 150000
+   },
+   "exit_notes": {}
+  },
+  "6805": {
+   "name": "富世達股份有限公司",
+   "industry": null,
+   "net_shares": 130000,
+   "net_amount": 179400000,
+   "issuer_count": 1,
+   "consensus": 1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [
+    "00406A"
+   ],
+   "sellers": [],
+   "kind": "buy",
+   "by_fund": {
+    "00406A": 130000
    },
    "exit_notes": {}
   }
