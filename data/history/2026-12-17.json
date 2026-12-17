@@ -1,0 +1,62 @@
+{
+ "schema": 1,
+ "asof": "2026-12-17",
+ "lines": {
+  "short": {
+   "origin": "live",
+   "status": "ok",
+   "note": "",
+   "n": 4,
+   "scanned": 620,
+   "candidates": [
+    {
+     "t": "3005",
+     "nm": "神基",
+     "px": 110.0,
+     "fs": "2026-12-17",
+     "st": 1
+    },
+    {
+     "t": "3702",
+     "nm": "大聯大",
+     "px": 84.7,
+     "fs": "2026-12-16",
+     "st": 2
+    },
+    {
+     "t": "6121",
+     "nm": "新普",
+     "px": 304.0,
+     "fs": "2026-12-17",
+     "st": 1
+    },
+    {
+     "t": "6670",
+     "nm": "復盛應用",
+     "px": 288.0,
+     "fs": "2026-12-17",
+     "st": 1
+    }
+   ],
+   "revisions": []
+  },
+  "long_v2": {
+   "origin": "live",
+   "status": "ok",
+   "note": "濾網中（0050 低於 60 日線），不買新股",
+   "n": 0,
+   "candidates": [],
+   "nav": 1993234,
+   "ytd": 0.9932,
+   "revisions": []
+  },
+  "swing": {
+   "origin": "live",
+   "status": "ok",
+   "note": "",
+   "n": 0,
+   "candidates": [],
+   "revisions": []
+  }
+ }
+}
