@@ -1,6 +1,6 @@
 {
   "trading_date": "2026-12-17",
-  "rebuilt_at": "2026-12-17T21:18:03+00:00",
+  "rebuilt_at": "2026-12-18T15:03:13+00:00",
   "bundle_schema": 1,
   "universe_filtered": true,
   "note": "universe.parquet：621 檔",
