@@ -6,9 +6,16 @@
    "origin": "live",
    "status": "ok",
    "note": "",
-   "n": 6,
+   "n": 7,
    "scanned": 619,
    "candidates": [
+    {
+     "t": "2345",
+     "nm": "智邦",
+     "px": 1840.0,
+     "fs": "2026-12-18",
+     "st": 1
+    },
     {
      "t": "3035",
      "nm": "智原",
@@ -52,7 +59,13 @@
      "st": 2
     }
    ],
-   "revisions": []
+   "revisions": [
+    {
+     "digest": "fa716a7e4b6d8088",
+     "origin": "live",
+     "status": "ok"
+    }
+   ]
   },
   "long_v2": {
    "origin": "live",
