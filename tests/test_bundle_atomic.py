@@ -130,3 +130,60 @@ def test_meta路徑越界拒絕(monkeypatch, tmp_path):
         fb.fetch()
     assert not (tmp_path / "data" / "x.parquet").exists()
     assert not list(tmp_path.rglob("x.parquet"))
+
+
+def _swap_then(monkeypatch, errors):
+    """fetch 依序丟 errors，丟完回成功；回傳（呼叫次數, 等待秒數）兩個清單。"""
+    calls, waits = [], []
+    queue = list(errors)
+
+    def fake_fetch(check_only=False):
+        calls.append(check_only)
+        if queue:
+            raise queue.pop(0)
+        return {"ok": True}
+
+    monkeypatch.setattr(fb, "fetch", fake_fetch)
+    monkeypatch.setattr(fb.time, "sleep", waits.append)
+    return calls, waits
+
+
+def test_撞上換檔重抓後成功(monkeypatch):
+    calls, waits = _swap_then(monkeypatch, [fb.BundleSwapping("404"), fb.BundleSwapping("sha")])
+    assert fb.fetch_with_retry() == {"ok": True}
+    assert len(calls) == 3 and waits == [fb.SWAP_WAIT_SEC] * 2
+
+
+def test_換檔重試用完仍報錯(monkeypatch):
+    calls, _ = _swap_then(monkeypatch, [fb.BundleSwapping("x")] * 99)
+    with pytest.raises(fb.BundleSwapping):
+        fb.fetch_with_retry()
+    assert len(calls) == fb.SWAP_RETRIES + 1
+
+
+def test_其他錯誤不重試(monkeypatch):
+    calls, waits = _swap_then(monkeypatch, [fb.BundleError("schema")])
+    with pytest.raises(fb.BundleError):
+        fb.fetch_with_retry()
+    assert len(calls) == 1 and waits == []
+
+
+def test_雜湊不符算換檔(monkeypatch, tmp_path):
+    _setup(monkeypatch, tmp_path, bad_sha="prices_adj.parquet")
+    with pytest.raises(fb.BundleSwapping):
+        fb.fetch()
+
+
+@pytest.mark.parametrize("url, code, swapping", [
+    ("https://api.github.com/repos/o/r/releases/assets/885233319", 404, True),
+    ("https://api.github.com/repos/o/r/releases/tags/data-latest", 404, False),
+    ("https://api.github.com/repos/o/r/releases/assets/885233319", 401, False),
+])
+def test_只有資產404算換檔(monkeypatch, url, code, swapping):
+    def boom(req, timeout=0):
+        raise fb.urllib.error.HTTPError(url, code, "x", {}, io.BytesIO(b"Not Found"))
+
+    monkeypatch.setattr(fb.urllib.request, "urlopen", boom)
+    with pytest.raises(fb.BundleError) as e:
+        fb._api(url, "pat")
+    assert isinstance(e.value, fb.BundleSwapping) is swapping

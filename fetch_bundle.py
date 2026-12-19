@@ -25,6 +25,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from datetime import date, datetime, timezone
@@ -63,6 +64,15 @@ class BundleError(RuntimeError):
     """G1 / 下載失敗——要大聲。"""
 
 
+class BundleSwapping(BundleError):
+    """tw-swing 可能正在換檔（資產清單過期）：從清單開始整份重抓通常就好。"""
+
+
+#: 撞上換檔時整份重抓的次數與間隔（2026-12-15、12-16 兩晚 revenue_watch 23:23 班撞上 23:21 的發佈）
+SWAP_RETRIES = 4
+SWAP_WAIT_SEC = 60
+
+
 def _read_pat() -> str | None:
     tok = os.environ.get("TWSWING_BUNDLE_PAT")
     if tok:
@@ -92,7 +102,9 @@ def _api(url: str, pat: str, accept: str = "application/vnd.github+json") -> byt
             return r.read()
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace")[:300]
-        raise BundleError(f"GitHub API {e.code} {url}\n{detail}") from e
+        # 只有「資產」404 算換檔（舊資產 id 已被刪）；Release 本身 404＝權杖或 repo 有問題，重試沒用
+        cls = BundleSwapping if e.code == 404 and "/releases/assets/" in url else BundleError
+        raise cls(f"GitHub API {e.code} {url}\n{detail}") from e
 
 
 def _release_assets(pat: str) -> list[dict]:
@@ -173,7 +185,7 @@ def fetch(check_only: bool = False) -> dict:
     by_name = {a["name"]: a for a in assets}
 
     if "_meta.json" not in by_name:
-        raise BundleError("Release 缺 `_meta.json`——這是唯一的正式介面，不能沒有")
+        raise BundleSwapping("Release 缺 `_meta.json`——這是唯一的正式介面，不能沒有")
 
     UPSTREAM.mkdir(parents=True, exist_ok=True)
 
@@ -212,7 +224,7 @@ def fetch(check_only: bool = False) -> dict:
                 if PIPELINE.get(rel) == "u1b":
                     warnings.append(msg)
                     continue
-                raise BundleError(f"G1: {msg}")
+                raise BundleSwapping(f"G1: {msg}")
 
             dest = root / rel
             if not check_only:
@@ -222,7 +234,8 @@ def fetch(check_only: bool = False) -> dict:
                 digest = _sha256(dest) if dest.exists() else None
 
             if spec.get("sha256") and digest and digest != spec["sha256"]:
-                raise BundleError(
+                # --check 比的是本機舊檔，不是換檔；重抓也不會變
+                raise (BundleError if check_only else BundleSwapping)(
                     f"G1: {base} sha256 對不上（下載 {digest[:12]}… ≠ meta {spec['sha256'][:12]}…）")
             got.append(rel)
 
@@ -269,12 +282,24 @@ def fetch(check_only: bool = False) -> dict:
     return result
 
 
+def fetch_with_retry(check_only: bool = False) -> dict:
+    """`fetch()`，撞上 tw-swing 換檔（BundleSwapping）就等一下、從資產清單開始整份重抓；其他錯誤立刻丟出。"""
+    for i in range(1, SWAP_RETRIES + 1):
+        try:
+            return fetch(check_only=check_only)
+        except BundleSwapping as e:
+            print(f"[RETRY] bundle 可能正在換檔，{SWAP_WAIT_SEC} 秒後整份重抓（{i}/{SWAP_RETRIES}）："
+                  f"{str(e).splitlines()[0]}", flush=True)
+            time.sleep(SWAP_WAIT_SEC)
+    return fetch(check_only=check_only)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true", help="只驗 schema/日期，不覆寫檔案")
     args = ap.parse_args()
     try:
-        r = fetch(check_only=args.check)
+        r = fetch_with_retry(check_only=args.check)
     except BundleError as e:
         print(f"[FAIL] {e}", file=sys.stderr)
         return 1
