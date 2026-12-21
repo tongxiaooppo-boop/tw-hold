@@ -1,19 +1,19 @@
 {
  "_meta": {
-  "asof": "2026-12-18",
-  "built_at": "2026-12-19T05:14:05+08:00",
-  "data_from": "2023-09-05",
-  "adj_last": "2026-12-18",
-  "raw_last": "2026-12-18",
-  "etf_last": "2026-12-18",
+  "asof": "2026-12-21",
+  "built_at": "2026-12-21T23:34:05+08:00",
+  "data_from": "2023-09-08",
+  "adj_last": "2026-12-21",
+  "raw_last": "2026-12-21",
+  "etf_last": "2026-12-21",
   "shares_last": "2026-11-06",
   "raw_source": "merged",
   "capital": 1000000,
   "N": 5,
   "filter": {
    "ma": 60,
-   "close_0050": 90.0,
-   "ma_0050": 101.15,
+   "close_0050": 93.15,
+   "ma_0050": 100.84,
    "bear": true
   }
  },
@@ -26,7 +26,7 @@
    "ytd": {
     "year": 2026,
     "ret": 0.993234,
-    "ret_0050": 0.391298,
+    "ret_0050": 0.439994,
     "mdd": -0.131294,
     "n_trades": 35,
     "nav": [
@@ -961,6 +961,10 @@
      [
       "2026-12-18",
       1993234
+     ],
+     [
+      "2026-12-21",
+      1993234
      ]
     ]
    },
@@ -980,23 +984,23 @@
    },
    "signals": [
     {
-     "ticker": "3661",
-     "name": "世芯-KY",
-     "taken": false
-    },
-    {
      "ticker": "2207",
      "name": "和泰車",
      "taken": false
     },
     {
-     "ticker": "3105",
-     "name": "穩懋",
+     "ticker": "3529",
+     "name": "力旺",
      "taken": false
     },
     {
-     "ticker": "3491",
-     "name": "昇達科",
+     "ticker": "2618",
+     "name": "長榮航",
+     "taken": false
+    },
+    {
+     "ticker": "3293",
+     "name": "鈊象",
      "taken": false
     },
     {
@@ -1005,8 +1009,8 @@
      "taken": false
     },
     {
-     "ticker": "6670",
-     "name": "復盛應用",
+     "ticker": "4576",
+     "name": "大銀微系統",
      "taken": false
     },
     {
@@ -1015,18 +1019,38 @@
      "taken": false
     },
     {
-     "ticker": "4576",
-     "name": "大銀微系統",
+     "ticker": "3227",
+     "name": "原相",
      "taken": false
     },
     {
-     "ticker": "6561",
-     "name": "是方",
+     "ticker": "1232",
+     "name": "大統益",
      "taken": false
     },
     {
      "ticker": "3029",
      "name": "零壹",
+     "taken": false
+    },
+    {
+     "ticker": "2480",
+     "name": "敦陽科",
+     "taken": false
+    },
+    {
+     "ticker": "6146",
+     "name": "耕興",
+     "taken": false
+    },
+    {
+     "ticker": "3704",
+     "name": "合勤控",
+     "taken": false
+    },
+    {
+     "ticker": "3703",
+     "name": "欣陸",
      "taken": false
     }
    ],
@@ -1461,7 +1485,7 @@
    "ytd": {
     "year": 2026,
     "ret": 0.440495,
-    "ret_0050": 0.391298,
+    "ret_0050": 0.439994,
     "mdd": -0.21141,
     "n_trades": 43,
     "nav": [
@@ -2396,6 +2420,10 @@
      [
       "2026-12-18",
       1440494
+     ],
+     [
+      "2026-12-21",
+      1440494
      ]
     ]
    },
@@ -2415,8 +2443,23 @@
    },
    "signals": [
     {
-     "ticker": "3036",
-     "name": "文曄",
+     "ticker": "2382",
+     "name": "廣達",
+     "taken": false
+    },
+    {
+     "ticker": "3706",
+     "name": "神達",
+     "taken": false
+    },
+    {
+     "ticker": "3005",
+     "name": "神基",
+     "taken": false
+    },
+    {
+     "ticker": "6121",
+     "name": "新普",
      "taken": false
     },
     {
@@ -2425,18 +2468,23 @@
      "taken": false
     },
     {
-     "ticker": "2548",
-     "name": "華固",
+     "ticker": "1319",
+     "name": "東陽",
      "taken": false
     },
     {
-     "ticker": "2208",
-     "name": "台船",
+     "ticker": "3596",
+     "name": "智易",
      "taken": false
     },
     {
-     "ticker": "6206",
-     "name": "飛捷",
+     "ticker": "6166",
+     "name": "凌華",
+     "taken": false
+    },
+    {
+     "ticker": "1232",
+     "name": "大統益",
      "taken": false
     }
    ],
@@ -2967,7 +3015,7 @@
    "ytd": {
     "year": 2026,
     "ret": -0.151083,
-    "ret_0050": 0.391298,
+    "ret_0050": 0.439994,
     "mdd": -0.413043,
     "n_trades": 29,
     "nav": [
@@ -3901,6 +3949,10 @@
      ],
      [
       "2026-12-18",
+      848917
+     ],
+     [
+      "2026-12-21",
       848917
      ]
     ]
