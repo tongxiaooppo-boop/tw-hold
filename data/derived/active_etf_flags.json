@@ -3,10 +3,10 @@
   "source": "自建 PCF（統一／復華／群益／中信官網每日揭露）",
   "anchor_date": "2026-12-22",
   "market_date": "2026-12-22",
-  "fetched_at": "2026-12-22T15:56:05+00:00",
+  "fetched_at": "2026-12-22T22:02:21+00:00",
   "total_etfs": 6,
-  "synced_etfs": 5,
-  "stale_etfs": 1,
+  "synced_etfs": 6,
+  "stale_etfs": 0,
   "max_span_days": 1,
   "multi_day_etfs": [],
   "funds": {
@@ -86,59 +86,18 @@
     "premium_skipped": false
    },
    "00406A": {
-    "synced": false,
-    "date": "2026-12-21",
-    "moved_n": 0,
-    "lagging": true,
-    "own": {
-     "prev_date": "2026-12-18",
-     "date": "2026-12-21",
-     "span_days": 1,
-     "moved_n": 9,
-     "buys": [
-      "1519",
-      "2059",
-      "3037",
-      "3105",
-      "3533",
-      "3653"
-     ],
-     "sells": [
-      "2303",
-      "3231",
-      "4958"
-     ],
-     "names": {
-      "1519": "華城電機",
-      "2059": "川湖科技",
-      "2303": "聯華電子",
-      "3037": "欣興電子",
-      "3105": "穩懋半導體",
-      "3231": "緯創資通",
-      "3533": "嘉澤端子工業",
-      "3653": "健策精密工業",
-      "4958": "臻鼎科技控股"
-     },
-     "qty": {
-      "1519": 560000,
-      "2059": 41000,
-      "2303": -1700000,
-      "3037": 918000,
-      "3105": 680000,
-      "3231": -1000000,
-      "3533": 275000,
-      "3653": 80000,
-      "4958": -1500000
-     },
-     "exit_notes": {}
-    },
-    "aum": 194851949699.0,
-    "aum_prev": 192062496716.0,
-    "navps": 6.410434012767838,
-    "navps_prev": 6.350944991399585,
-    "close": 6.44,
-    "close_date": "2026-12-21",
-    "premium_pct": 0.4612166223577864,
+    "synced": true,
+    "date": "2026-12-22",
+    "prev_date": "2026-12-21",
+    "span_days": 1,
+    "moved_n": 3,
+    "aum": 189479819060.0,
+    "aum_prev": 194851949699.0,
+    "navps": 6.1875887151440825,
+    "navps_prev": 6.410434012767838,
+    "close": 6.2,
+    "close_date": "2026-12-22",
+    "premium_pct": 0.20058354598684225,
     "premium_skipped": false
    }
   },
@@ -499,19 +458,22 @@
   "3231": {
    "name": "緯創",
    "industry": null,
-   "net_shares": 1553000,
-   "net_amount": 229838817,
-   "issuer_count": 1,
-   "consensus": 1,
+   "net_shares": 553000,
+   "net_amount": 81838817,
+   "issuer_count": 2,
+   "consensus": 0,
    "consensus_strong": false,
    "span_days": 1,
    "buyers": [
     "00992A"
    ],
-   "sellers": [],
+   "sellers": [
+    "00406A"
+   ],
    "kind": "buy",
    "by_fund": {
-    "00992A": 1553000
+    "00992A": 1553000,
+    "00406A": -1000000
    },
    "exit_notes": {}
   },
@@ -590,6 +552,44 @@
    "kind": "buy",
    "by_fund": {
     "00992A": 26000
+   },
+   "exit_notes": {}
+  },
+  "3665": {
+   "name": "貿聯控股",
+   "industry": null,
+   "net_shares": 300000,
+   "net_amount": 379500000,
+   "issuer_count": 1,
+   "consensus": 1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [
+    "00406A"
+   ],
+   "sellers": [],
+   "kind": "buy",
+   "by_fund": {
+    "00406A": 300000
+   },
+   "exit_notes": {}
+  },
+  "4958": {
+   "name": "臻鼎科技控股",
+   "industry": null,
+   "net_shares": -1500000,
+   "net_amount": -417750000,
+   "issuer_count": 1,
+   "consensus": -1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [],
+   "sellers": [
+    "00406A"
+   ],
+   "kind": "sell",
+   "by_fund": {
+    "00406A": -1500000
    },
    "exit_notes": {}
   }
