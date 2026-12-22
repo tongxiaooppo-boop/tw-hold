@@ -1,0 +1,62 @@
+{
+ "schema": 1,
+ "asof": "2026-12-22",
+ "lines": {
+  "short": {
+   "origin": "live",
+   "status": "ok",
+   "note": "",
+   "n": 4,
+   "scanned": 622,
+   "candidates": [
+    {
+     "t": "1229",
+     "nm": "聯華",
+     "px": 42.05,
+     "fs": "2026-12-22",
+     "st": 1
+    },
+    {
+     "t": "3689",
+     "nm": "湧德",
+     "px": 98.9,
+     "fs": "2026-12-22",
+     "st": 1
+    },
+    {
+     "t": "6176",
+     "nm": "瑞儀",
+     "px": 78.3,
+     "fs": "2026-12-22",
+     "st": 1
+    },
+    {
+     "t": "6605",
+     "nm": "帝寶",
+     "px": 135.5,
+     "fs": "2026-12-22",
+     "st": 1
+    }
+   ],
+   "revisions": []
+  },
+  "long_v2": {
+   "origin": "live",
+   "status": "ok",
+   "note": "濾網中（0050 低於 60 日線），不買新股",
+   "n": 0,
+   "candidates": [],
+   "nav": 1993234,
+   "ytd": 0.9932,
+   "revisions": []
+  },
+  "swing": {
+   "origin": "live",
+   "status": "ok",
+   "note": "",
+   "n": 0,
+   "candidates": [],
+   "revisions": []
+  }
+ }
+}
