@@ -1,19 +1,19 @@
 {
  "_meta": {
-  "asof": "2026-12-22",
-  "built_at": "2026-12-23T06:03:18+08:00",
+  "asof": "2026-12-23",
+  "built_at": "2026-12-23T23:29:32+08:00",
   "data_from": "2023-09-11",
-  "adj_last": "2026-12-22",
-  "raw_last": "2026-12-22",
-  "etf_last": "2026-12-22",
+  "adj_last": "2026-12-23",
+  "raw_last": "2026-12-23",
+  "etf_last": "2026-12-23",
   "shares_last": "2026-11-06",
   "raw_source": "merged",
   "capital": 1000000,
   "N": 5,
   "filter": {
    "ma": 60,
-   "close_0050": 90.45,
-   "ma_0050": 100.49,
+   "close_0050": 87.05,
+   "ma_0050": 100.06,
    "bear": true
   }
  },
@@ -26,7 +26,7 @@
    "ytd": {
     "year": 2026,
     "ret": 0.993234,
-    "ret_0050": 0.398255,
+    "ret_0050": 0.345695,
     "mdd": -0.131294,
     "n_trades": 35,
     "nav": [
@@ -969,6 +969,10 @@
      [
       "2026-12-22",
       1993234
+     ],
+     [
+      "2026-12-23",
+      1993234
      ]
     ]
    },
@@ -988,8 +992,18 @@
    },
    "signals": [
     {
-     "ticker": "3529",
-     "name": "力旺",
+     "ticker": "6446",
+     "name": "藥華藥",
+     "taken": false
+    },
+    {
+     "ticker": "6285",
+     "name": "啟碁",
+     "taken": false
+    },
+    {
+     "ticker": "3596",
+     "name": "智易",
      "taken": false
     },
     {
@@ -998,38 +1012,18 @@
      "taken": false
     },
     {
-     "ticker": "4576",
-     "name": "大銀微系統",
-     "taken": false
-    },
-    {
      "ticker": "2548",
      "name": "華固",
      "taken": false
     },
     {
-     "ticker": "3227",
-     "name": "原相",
+     "ticker": "5388",
+     "name": "中磊",
      "taken": false
     },
     {
      "ticker": "6561",
      "name": "是方",
-     "taken": false
-    },
-    {
-     "ticker": "3029",
-     "name": "零壹",
-     "taken": false
-    },
-    {
-     "ticker": "6579",
-     "name": "研揚",
-     "taken": false
-    },
-    {
-     "ticker": "5388",
-     "name": "中磊",
      "taken": false
     },
     {
@@ -1043,8 +1037,8 @@
      "taken": false
     },
     {
-     "ticker": "6146",
-     "name": "耕興",
+     "ticker": "6782",
+     "name": "視陽",
      "taken": false
     }
    ],
@@ -1479,7 +1473,7 @@
    "ytd": {
     "year": 2026,
     "ret": 0.440495,
-    "ret_0050": 0.398255,
+    "ret_0050": 0.345695,
     "mdd": -0.21141,
     "n_trades": 43,
     "nav": [
@@ -2422,6 +2416,10 @@
      [
       "2026-12-22",
       1440494
+     ],
+     [
+      "2026-12-23",
+      1440494
      ]
     ]
    },
@@ -2441,28 +2439,13 @@
    },
    "signals": [
     {
+     "ticker": "3036",
+     "name": "文曄",
+     "taken": false
+    },
+    {
      "ticker": "3706",
      "name": "神達",
-     "taken": false
-    },
-    {
-     "ticker": "5269",
-     "name": "祥碩",
-     "taken": false
-    },
-    {
-     "ticker": "3005",
-     "name": "神基",
-     "taken": false
-    },
-    {
-     "ticker": "6414",
-     "name": "樺漢",
-     "taken": false
-    },
-    {
-     "ticker": "1319",
-     "name": "東陽",
      "taken": false
     },
     {
@@ -2471,8 +2454,13 @@
      "taken": false
     },
     {
-     "ticker": "4966",
-     "name": "譜瑞-KY",
+     "ticker": "2548",
+     "name": "華固",
+     "taken": false
+    },
+    {
+     "ticker": "5388",
+     "name": "中磊",
      "taken": false
     },
     {
@@ -2481,8 +2469,13 @@
      "taken": false
     },
     {
-     "ticker": "2374",
-     "name": "佳能",
+     "ticker": "4105",
+     "name": "東洋",
+     "taken": false
+    },
+    {
+     "ticker": "9958",
+     "name": "世紀鋼",
      "taken": false
     }
    ],
@@ -2733,8 +2726,8 @@
      "signal_date": "2026-06-29",
      "entry_date": "2026-06-30",
      "exit_date": "2026-07-31",
-     "entry_px": 517.1,
-     "exit_px": 503.94,
+     "entry_px": 515.55,
+     "exit_px": 502.44,
      "ret": -0.025442,
      "pnl": -6631,
      "reason": "ma20"
@@ -3013,7 +3006,7 @@
    "ytd": {
     "year": 2026,
     "ret": -0.151083,
-    "ret_0050": 0.398255,
+    "ret_0050": 0.345695,
     "mdd": -0.413043,
     "n_trades": 29,
     "nav": [
@@ -3955,6 +3948,10 @@
      ],
      [
       "2026-12-22",
+      848917
+     ],
+     [
+      "2026-12-23",
       848917
      ]
     ]
