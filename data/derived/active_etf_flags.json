@@ -3,10 +3,10 @@
   "source": "自建 PCF（統一／復華／群益／中信官網每日揭露）",
   "anchor_date": "2026-12-23",
   "market_date": "2026-12-23",
-  "fetched_at": "2026-12-23T15:50:57+00:00",
+  "fetched_at": "2026-12-23T22:04:10+00:00",
   "total_etfs": 6,
-  "synced_etfs": 5,
-  "stale_etfs": 1,
+  "synced_etfs": 6,
+  "stale_etfs": 0,
   "max_span_days": 1,
   "multi_day_etfs": [],
   "funds": {
@@ -86,41 +86,18 @@
     "premium_skipped": false
    },
    "00406A": {
-    "synced": false,
-    "date": "2026-12-22",
-    "moved_n": 0,
-    "lagging": true,
-    "own": {
-     "prev_date": "2026-12-21",
-     "date": "2026-12-22",
-     "span_days": 1,
-     "moved_n": 3,
-     "buys": [
-      "3665"
-     ],
-     "sells": [
-      "3231",
-      "4958"
-     ],
-     "names": {
-      "3231": "緯創資通",
-      "3665": "貿聯控股",
-      "4958": "臻鼎科技控股"
-     },
-     "qty": {
-      "3231": -1000000,
-      "3665": 300000,
-      "4958": -1500000
-     },
-     "exit_notes": {}
-    },
-    "aum": 189479819060.0,
-    "aum_prev": 194851949699.0,
-    "navps": 6.1875887151440825,
-    "navps_prev": 6.410434012767838,
-    "close": 6.2,
-    "close_date": "2026-12-22",
-    "premium_pct": 0.20058354598684225,
+    "synced": true,
+    "date": "2026-12-23",
+    "prev_date": "2026-12-22",
+    "span_days": 1,
+    "moved_n": 5,
+    "aum": 184552961246.0,
+    "aum_prev": 189479819060.0,
+    "navps": 5.826259629306193,
+    "navps_prev": 6.1875887151440825,
+    "close": 5.86,
+    "close_date": "2026-12-23",
+    "premium_pct": 0.5791086020968307,
     "premium_skipped": false
    }
   },
@@ -228,8 +205,8 @@
   "2368": {
    "name": "金像電",
    "industry": null,
-   "net_shares": -150000,
-   "net_amount": -96900000,
+   "net_shares": -148000,
+   "net_amount": -95726000,
    "issuer_count": 1,
    "consensus": -1,
    "consensus_strong": false,
@@ -240,7 +217,8 @@
    ],
    "kind": "sell",
    "by_fund": {
-    "00403A": -150000
+    "00403A": -150000,
+    "00406A": 2000
    },
    "exit_notes": {
     "00403A": "出清"
@@ -513,6 +491,103 @@
     "00992A": 350000
    },
    "exit_notes": {}
+  },
+  "2330": {
+   "name": "台灣積體電路製造",
+   "industry": null,
+   "net_shares": -423000,
+   "net_amount": -873495000,
+   "issuer_count": 1,
+   "consensus": -1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [],
+   "sellers": [
+    "00406A"
+   ],
+   "kind": "sell",
+   "by_fund": {
+    "00406A": -423000
+   },
+   "exit_notes": {}
+  },
+  "3167": {
+   "name": "大量科技",
+   "industry": null,
+   "net_shares": -400000,
+   "net_amount": -189800000,
+   "issuer_count": 1,
+   "consensus": -1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [],
+   "sellers": [
+    "00406A"
+   ],
+   "kind": "sell",
+   "by_fund": {
+    "00406A": -400000
+   },
+   "exit_notes": {}
+  },
+  "3231": {
+   "name": "緯創資通",
+   "industry": null,
+   "net_shares": -1000000,
+   "net_amount": -143500000,
+   "issuer_count": 1,
+   "consensus": -1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [],
+   "sellers": [
+    "00406A"
+   ],
+   "kind": "sell",
+   "by_fund": {
+    "00406A": -1000000
+   },
+   "exit_notes": {}
+  },
+  "3702": {
+   "name": "大聯大控股",
+   "industry": null,
+   "net_shares": 6000000,
+   "net_amount": 525000000,
+   "issuer_count": 1,
+   "consensus": 1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [
+    "00406A"
+   ],
+   "sellers": [],
+   "kind": "buy",
+   "by_fund": {
+    "00406A": 6000000
+   },
+   "exit_notes": {}
+  },
+  "4958": {
+   "name": "臻鼎科技控股",
+   "industry": null,
+   "net_shares": -1079000,
+   "net_amount": -300501500,
+   "issuer_count": 1,
+   "consensus": -1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [],
+   "sellers": [
+    "00406A"
+   ],
+   "kind": "sell",
+   "by_fund": {
+    "00406A": -1079000
+   },
+   "exit_notes": {
+    "00406A": "出清"
+   }
   }
  }
 }
