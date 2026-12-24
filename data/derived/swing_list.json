@@ -1,10 +1,10 @@
 {
   "_meta": {
-    "trading_date": "2026-12-23",
-    "rebuilt_at": "2026-12-23T22:03:29+00:00",
+    "trading_date": "2026-12-24",
+    "rebuilt_at": "2026-12-24T15:34:23+00:00",
     "bundle_schema": 1,
     "universe_filtered": true,
-    "note": "universe.parquet：629 檔",
+    "note": "universe.parquet：626 檔",
     "u1b_pending": false,
     "has_pe_bands": true,
     "has_fill_rate": true,

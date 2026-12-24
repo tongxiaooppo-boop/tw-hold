@@ -1,0 +1,55 @@
+{
+ "schema": 1,
+ "asof": "2026-12-24",
+ "lines": {
+  "short": {
+   "origin": "live",
+   "status": "ok",
+   "note": "",
+   "n": 3,
+   "scanned": 625,
+   "candidates": [
+    {
+     "t": "2382",
+     "nm": "廣達",
+     "px": 296.0,
+     "fs": "2026-12-24",
+     "st": 1
+    },
+    {
+     "t": "2504",
+     "nm": "國產",
+     "px": 33.5,
+     "fs": "2026-12-24",
+     "st": 1
+    },
+    {
+     "t": "2851",
+     "nm": "中再保",
+     "px": 46.1,
+     "fs": "2026-12-24",
+     "st": 1
+    }
+   ],
+   "revisions": []
+  },
+  "long_v2": {
+   "origin": "live",
+   "status": "ok",
+   "note": "濾網中（0050 低於 60 日線），不買新股",
+   "n": 0,
+   "candidates": [],
+   "nav": 1993234,
+   "ytd": 0.9932,
+   "revisions": []
+  },
+  "swing": {
+   "origin": "live",
+   "status": "ok",
+   "note": "",
+   "n": 0,
+   "candidates": [],
+   "revisions": []
+  }
+ }
+}
