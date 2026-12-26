@@ -1,6 +1,6 @@
 # 專案規則（給 Cline）
 
-本專案是「股市雷達」（repo 名 tw-hold）：Python ＋ Streamlit，台股資料整理與清單，不下單。
+本專案是「盤後雷達」（repo 名 tw-hold）：Python ＋ Streamlit，台股資料整理與清單，不下單。
 
 ## 讀檔紀律（最重要，違反就是浪費額度）
 

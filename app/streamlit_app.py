@@ -2654,7 +2654,7 @@ def _growth_rank_section(data: dict | None) -> None:
 
 def _ai_pack_block(code: str) -> None:
     with st.expander("🤖 AI 分析師報告（數據包＋技能＋說明書）"):
-        st.caption("股市雷達對這檔的分析（四軌體檢、估值卡、F-Score、價位、名單）＋畫圖底稿，壓成一個 zip。"
+        st.caption("盤後雷達對這檔的分析（四軌體檢、估值卡、F-Score、價位、名單）＋畫圖底稿，壓成一個 zip。"
                    "內附 README 說明口徑；數字都是本系統產出，不是官方或建議。")
         if st.button("準備數據包", key=f"_pack_btn_{code}"):
             st.session_state["_pack_code"] = code
@@ -4012,8 +4012,8 @@ def _macro_compass_page() -> None:
     ten_v = latest_change(gauge_close.get("^TNX", pd.Series(dtype="float64")))
     curve_txt = market_sentiment.yield_curve_sentence(
         short_v["value"] if short_v else None, ten_v["value"] if ten_v else None)
-    st.markdown(f"**台股：**{market_sentiment.tw_summary(tw_sents)}")
-    st.markdown(f"**國際情勢：**{market_sentiment.intl_summary(intl_sents, vix_txt, curve_txt)}")
+    st.markdown(f"**台股**：{market_sentiment.tw_summary(tw_sents)}")
+    st.markdown(f"**國際情勢**：{market_sentiment.intl_summary(intl_sents, vix_txt, curve_txt)}")
     _asof_slot = st.empty()      # 「各卡資料日」——等下面台指期/外資/三大法人載完再填
 
     st.divider()
@@ -4240,7 +4240,7 @@ def _macro_compass_page() -> None:
     _disclaimer()
 
 
-APP_NAME = "股市雷達"          # repo 仍叫 tw-hold；網頁表頭用這個（非投顧語氣，2026-09-11 改名）
+APP_NAME = "盤後雷達"          # repo 仍叫 tw-hold；網頁表頭用這個（非投顧語氣，2026-09-11 改名；2026-12-26 由「股市雷達」改「盤後雷達」）
 # 2026-11-02 使用者：估值（含月營收的估值價差排序）有疑慮，月營收入口先關；程式保留，改 True 即恢復
 REVENUE_PAGE_ON = False
 NAV = [n for n in ["總經導航", "短線", "長波段", "價值", "定存", "估值排行", "月營收", "個股查詢", "多軌體檢", "ETF", "主動式 ETF", "回測報告", "功能說明"]

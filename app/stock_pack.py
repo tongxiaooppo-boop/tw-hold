@@ -197,13 +197,13 @@ def _compact(o) -> str:
 
 
 def _readme(code: str, now_tpe: str, qf_ok: bool) -> str:
-    return f"""# {code} 股市雷達分析數據包（給 AI 讀的說明）
+    return f"""# {code} 盤後雷達分析數據包（給 AI 讀的說明）
 
 先讀 `brief.md`（可直接貼進對話）；analysis／basis 是補充用的完整數據。
 
 產出時間：{now_tpe}。清單、欄位中文、單位、筆數、起訖日見 `manifest.json`（含公司基本資料 `company`）。
 
-## 一、analysis/ ——主體：股市雷達（本系統）對這檔的分析
+## 一、analysis/ ——主體：盤後雷達（本系統）對這檔的分析
 **全部是本系統規則產出，不是官方數字**；每份附 `rule_version`、`asof`、`rule_note`。你的任務是**解讀與驗證**這些分析，聯網補事件／產業／客戶，發現分析之間矛盾或過期（asof 落後）要指出。引用時請標「本系統」。
 - `checklist.json`：四軌體檢（`short` 短線、`swing` 波段、`value` 價值、`deposit` 定存）。每軌：`rows`（組、項目、門檻、現值、狀態）、`summary`（亮點／缺口／待確認／風險命中）、`counts`（成立／未達／無資料／風險命中／總列數）。狀態只有 ✅成立、❌未達、— 無資料、⚠️命中；**不加總、不評分、不給買賣**；短線軌零回測；價值、定存軌取自因子表，`period_end` 可能早於 basis 最新季。
 - `fscore.json`：Piotroski F-Score 9 分項各自通過與否、`total_f_score`（缺項已換算回 9 分制）與 `quarter`（季別）。診斷用。
@@ -214,7 +214,7 @@ def _readme(code: str, now_tpe: str, qf_ok: bool) -> str:
 - `factors_value.json`、`factors_deposit.json`：價值／定存軌的因子與判定（單列，`period_end` 為建表所用財報季）。
 - `multiples_hist.csv`：每月末倍數歷史（PE／PB 自家重算，`pe_exchange` 為交易所版；`valid_*` 為有效旗標，已排除 excluded 列）；`multiples_summary.json`：近 5 年月末倍數分位（p25／p50／p75，只用有效值，AI 報告保守劇本倍數取 P25～P50）；`eps_revision.json`：前瞻 EPS 修正軌跡。
 - 缺的分析檔在 manifest 以 `status: missing` 列出原因，沒有列出的就是都在。
-- `market.json`：市場氛圍。國際指數／指標／美股個股（取自 Yahoo Finance，股市雷達每日抓取）與台股大盤（目前為 0050 代理，非加權指數）的最後收盤、起訖日與近 1 個月（21 個交易日）漲跌%；各列 `to` 可能不同。
+- `market.json`：市場氛圍。國際指數／指標／美股個股（取自 Yahoo Finance，盤後雷達每日抓取）與台股大盤（目前為 0050 代理，非加權指數）的最後收盤、起訖日與近 1 個月（21 個交易日）漲跌%；各列 `to` 可能不同。
 - `manifest.stale`：本包資料落後提示。非空代表因子表財報季比 basis 最新財報舊，{README_STALE_NEW}；空陣列＝無落後。`manifest.industry_index` 為該股所屬產業指數名稱（對不到為 null）。
 
 ## 二、basis/ ——底稿（分析用到、外面拿不到或口徑不同的原始資料）
@@ -769,7 +769,7 @@ def build_pack(code: str, *, paths: PackPaths = PackPaths(), now: datetime | Non
             data["tw_market"].append(r)
         asof = max(x["to"] for v in data.values() for x in v)
         jdump("analysis/market.json", data, "market v1（1 個月＝往前第 21 個交易日）", asof,
-              "國際行情取自 Yahoo Finance（股市雷達每日抓取）；台股取自 tw-hold data/reference/index_0050.parquet（0050 代理大盤，非加權指數，tw-swing 亦以 0050.TW 為大盤代理）。chg_1m_pct＝100×(P[t]/P[t-21]-1)，from/to 為所用兩個交易日；各列 to 可能不同（時區／休市）",
+              "國際行情取自 Yahoo Finance（盤後雷達每日抓取）；台股取自 tw-hold data/reference/index_0050.parquet（0050 代理大盤，非加權指數，tw-swing 亦以 0050.TW 為大盤代理）。chg_1m_pct＝100×(P[t]/P[t-21]-1)，from/to 為所用兩個交易日；各列 to 可能不同（時區／休市）",
               "data/reference/global_macro.parquet、index_0050.parquet")
     safe("analysis/market.json", market_json)
 
@@ -879,8 +879,8 @@ def build_brief(files: dict[str, bytes]) -> str:
     is_fin = None if not industry else ("金融" in str(industry))
 
     L: list[str] = []
-    L.append(f"# {code} {name} 股市雷達摘要（brief v5）".replace("  ", " "))
-    L.append("本摘要是股市雷達規則產出，不是官方資料，也不是投資建議。")
+    L.append(f"# {code} {name} 盤後雷達摘要（brief v5）".replace("  ", " "))
+    L.append("本摘要是盤後雷達規則產出，不是官方資料，也不是投資建議。")
 
     # ---- 資料截止
     L.append("\n## 資料截止")

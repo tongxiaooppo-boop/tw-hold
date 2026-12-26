@@ -1,4 +1,4 @@
-# tw-hold（app 內顯示為「股市雷達」）
+# tw-hold（app 內顯示為「盤後雷達」）
 
 > 📘 [部署／使用說明書](guide.html)
 

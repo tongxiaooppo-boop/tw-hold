@@ -187,7 +187,7 @@ def test_brief_sections_and_size(pack2317):
     pos = [b.index(h) for h in _BRIEF_HEADS]
     assert pos == sorted(pos) and b.count("\n## ") == 17
     assert len(b) <= sp.BRIEF_MAX_CHARS
-    assert "本摘要是股市雷達規則產出，不是官方資料，也不是投資建議。" in b
+    assert "本摘要是盤後雷達規則產出，不是官方資料，也不是投資建議。" in b
     assert any(f["file"] == "brief.md" and f["source"] == "build_brief" for f in pack2317.manifest["files"])
 
 
@@ -288,7 +288,7 @@ def _v3_files(market="twse", industry="其他電子業", rev_month="2026-10", fi
 
 def test_brief_v3_basic_info():
     b = sp.build_brief(_v3_files(market="tpex"))
-    assert "市場別：上櫃" in b and "Yahoo 代號：5493.TWO" in b and "股市雷達摘要（brief v5）" in b
+    assert "市場別：上櫃" in b and "Yahoo 代號：5493.TWO" in b and "盤後雷達摘要（brief v5）" in b
     b2 = sp.build_brief(_v3_files(market="twse"))
     assert "市場別：上市" in b2 and "Yahoo 代號：5493.TW" in b2 and "市值：31 億元（市值排名 900）" in b2
 
