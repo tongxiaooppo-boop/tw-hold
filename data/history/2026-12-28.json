@@ -1,0 +1,62 @@
+{
+ "schema": 1,
+ "asof": "2026-12-28",
+ "lines": {
+  "short": {
+   "origin": "live",
+   "status": "ok",
+   "note": "",
+   "n": 4,
+   "scanned": 627,
+   "candidates": [
+    {
+     "t": "1229",
+     "nm": "聯華",
+     "px": 42.8,
+     "fs": "2026-12-28",
+     "st": 1
+    },
+    {
+     "t": "2504",
+     "nm": "國產",
+     "px": 33.6,
+     "fs": "2026-12-24",
+     "st": 2
+    },
+    {
+     "t": "2540",
+     "nm": "愛山林",
+     "px": 49.0,
+     "fs": "2026-12-28",
+     "st": 1
+    },
+    {
+     "t": "6121",
+     "nm": "新普",
+     "px": 298.5,
+     "fs": "2026-12-28",
+     "st": 1
+    }
+   ],
+   "revisions": []
+  },
+  "long_v2": {
+   "origin": "live",
+   "status": "ok",
+   "note": "濾網中（0050 低於 60 日線），不買新股",
+   "n": 0,
+   "candidates": [],
+   "nav": 1993234,
+   "ytd": 0.9932,
+   "revisions": []
+  },
+  "swing": {
+   "origin": "live",
+   "status": "ok",
+   "note": "",
+   "n": 0,
+   "candidates": [],
+   "revisions": []
+  }
+ }
+}
