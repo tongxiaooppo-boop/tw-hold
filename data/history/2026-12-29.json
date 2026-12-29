@@ -1,0 +1,55 @@
+{
+ "schema": 1,
+ "asof": "2026-12-29",
+ "lines": {
+  "short": {
+   "origin": "live",
+   "status": "ok",
+   "note": "",
+   "n": 3,
+   "scanned": 627,
+   "candidates": [
+    {
+     "t": "1503",
+     "nm": "士電",
+     "px": 179.0,
+     "fs": "2026-12-29",
+     "st": 1
+    },
+    {
+     "t": "3023",
+     "nm": "信邦",
+     "px": 323.5,
+     "fs": "2026-12-29",
+     "st": 1
+    },
+    {
+     "t": "5536",
+     "nm": "聖暉*",
+     "px": 783.0,
+     "fs": "2026-12-29",
+     "st": 1
+    }
+   ],
+   "revisions": []
+  },
+  "long_v2": {
+   "origin": "live",
+   "status": "ok",
+   "note": "濾網中（0050 低於 60 日線），不買新股",
+   "n": 0,
+   "candidates": [],
+   "nav": 1993234,
+   "ytd": 0.9932,
+   "revisions": []
+  },
+  "swing": {
+   "origin": "live",
+   "status": "ok",
+   "note": "",
+   "n": 0,
+   "candidates": [],
+   "revisions": []
+  }
+ }
+}

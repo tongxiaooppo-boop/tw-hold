@@ -1,103 +1,148 @@
 {
  "_meta": {
   "source": "自建 PCF（統一／復華／群益／中信官網每日揭露）",
-  "anchor_date": "2026-12-28",
-  "market_date": "2026-12-28",
-  "fetched_at": "2026-12-29T01:14:25+00:00",
+  "anchor_date": "2026-12-29",
+  "market_date": "2026-12-29",
+  "fetched_at": "2026-12-29T15:35:22+00:00",
   "total_etfs": 6,
-  "synced_etfs": 6,
-  "stale_etfs": 0,
-  "max_span_days": 2,
-  "multi_day_etfs": [
-   "00403A",
-   "00406A",
-   "00981A",
-   "00982A",
-   "00991A",
-   "00992A"
-  ],
+  "synced_etfs": 5,
+  "stale_etfs": 1,
+  "max_span_days": 1,
+  "multi_day_etfs": [],
   "funds": {
    "00981A": {
     "synced": true,
-    "date": "2026-12-28",
-    "prev_date": "2026-12-24",
-    "span_days": 2,
+    "date": "2026-12-29",
+    "prev_date": "2026-12-28",
+    "span_days": 1,
     "moved_n": 2,
-    "aum": 234943859835.0,
-    "aum_prev": 235527422360.0,
-    "navps": 19.443025302496114,
-    "navps_prev": 19.485674679737894,
-    "close": 19.37,
-    "close_date": "2026-12-28",
-    "premium_pct": -0.3755861104945324,
+    "aum": 246142859348.0,
+    "aum_prev": 234943859835.0,
+    "navps": 20.372339143280836,
+    "navps_prev": 19.443025302496114,
+    "close": 20.41,
+    "close_date": "2026-12-29",
+    "premium_pct": 0.1848627025806464,
     "premium_skipped": false
    },
    "00403A": {
     "synced": true,
-    "date": "2026-12-28",
-    "prev_date": "2026-12-24",
-    "span_days": 2,
-    "moved_n": 3,
-    "aum": 105445446687.0,
-    "aum_prev": 105992359908.0,
-    "navps": 7.327679462202239,
-    "navps_prev": 7.364662310965543,
-    "close": 7.29,
-    "close_date": "2026-12-28",
-    "premium_pct": -0.51420729299907,
+    "date": "2026-12-29",
+    "prev_date": "2026-12-28",
+    "span_days": 1,
+    "moved_n": 7,
+    "aum": 109578723959.0,
+    "aum_prev": 105445446687.0,
+    "navps": 7.616499565267829,
+    "navps_prev": 7.327679462202239,
+    "close": 7.63,
+    "close_date": "2026-12-29",
+    "premium_pct": 0.1772524847731156,
     "premium_skipped": false
    },
    "00991A": {
     "synced": true,
-    "date": "2026-12-28",
-    "prev_date": "2026-12-24",
-    "span_days": 2,
-    "moved_n": 2,
-    "aum": 49319480095.0,
-    "aum_prev": 49068877666.0,
-    "navps": 10.806395230543243,
-    "navps_prev": 10.751485712269902,
-    "close": 10.78,
-    "close_date": "2026-12-28",
-    "premium_pct": -0.2442556465882388,
+    "date": "2026-12-29",
+    "prev_date": "2026-12-28",
+    "span_days": 1,
+    "moved_n": 0,
+    "aum": 52302287306.0,
+    "aum_prev": 49319480095.0,
+    "navps": 11.407469036728262,
+    "navps_prev": 10.806395230543243,
+    "close": 11.47,
+    "close_date": "2026-12-29",
+    "premium_pct": 0.5481580802052552,
     "premium_skipped": false
    },
    "00982A": {
     "synced": true,
-    "date": "2026-12-28",
-    "prev_date": "2026-12-24",
-    "span_days": 2,
-    "moved_n": 2,
-    "aum": 37709729742.0,
-    "aum_prev": 37911381475.0,
-    "navps": 15.258226287065495,
-    "navps_prev": 15.339819228578042,
-    "close": 15.2,
-    "close_date": "2026-12-28",
-    "premium_pct": -0.3816058693195223,
+    "date": "2026-12-29",
+    "prev_date": "2026-12-28",
+    "span_days": 1,
+    "moved_n": 3,
+    "aum": 39246192901.0,
+    "aum_prev": 37709729742.0,
+    "navps": 15.879914713955774,
+    "navps_prev": 15.258226287065495,
+    "close": 15.9,
+    "close_date": "2026-12-29",
+    "premium_pct": 0.12648232944585558,
     "premium_skipped": false
    },
    "00992A": {
     "synced": true,
-    "date": "2026-12-28",
-    "prev_date": "2026-12-24",
-    "span_days": 2,
+    "date": "2026-12-29",
+    "prev_date": "2026-12-28",
+    "span_days": 1,
     "moved_n": 3,
-    "aum": 35714847994.0,
-    "aum_prev": 35952669058.0,
-    "navps": 11.021553452833013,
-    "navps_prev": 11.094944709307798,
-    "close": 11.02,
-    "close_date": "2026-12-28",
-    "premium_pct": -0.014094681295710822,
+    "aum": 37724078623.0,
+    "aum_prev": 35714847994.0,
+    "navps": 11.603999016596662,
+    "navps_prev": 11.021553452833013,
+    "close": 11.66,
+    "close_date": "2026-12-29",
+    "premium_pct": 0.48260072517450886,
     "premium_skipped": false
    },
    "00406A": {
-    "synced": true,
+    "synced": false,
     "date": "2026-12-28",
-    "prev_date": "2026-12-24",
-    "span_days": 2,
-    "moved_n": 13,
+    "moved_n": 0,
+    "lagging": true,
+    "own": {
+     "prev_date": "2026-12-24",
+     "date": "2026-12-28",
+     "span_days": 2,
+     "moved_n": 13,
+     "buys": [
+      "2345",
+      "2360",
+      "2395",
+      "3008",
+      "3037",
+      "3105",
+      "3443",
+      "3529",
+      "3702",
+      "3711",
+      "6223",
+      "6446",
+      "6510"
+     ],
+     "sells": [],
+     "names": {
+      "2345": "智邦科技",
+      "2360": "致茂電子",
+      "2395": "研華",
+      "3008": "大立光電",
+      "3037": "欣興電子",
+      "3105": "穩懋半導體",
+      "3443": "創意電子",
+      "3529": "力旺電子",
+      "3702": "大聯大控股",
+      "3711": "日月光投資控股",
+      "6223": "旺矽科技",
+      "6446": "藥華醫藥",
+      "6510": "中華精測科技"
+     },
+     "qty": {
+      "2345": 280000,
+      "2360": 100000,
+      "2395": 560000,
+      "3008": 79000,
+      "3037": 1100000,
+      "3105": 600000,
+      "3443": 39000,
+      "3529": 177000,
+      "3702": 2500000,
+      "3711": 1450000,
+      "6223": 210000,
+      "6446": 300000,
+      "6510": 120000
+     },
+     "exit_notes": {}
+    },
     "aum": 193352562381.0,
     "aum_prev": 192905910922.0,
     "navps": 5.983172156960213,
@@ -111,72 +156,171 @@
   "schema_ok": true
  },
  "flags": {
-  "2301": {
-   "name": "光寶科",
+  "2049": {
+   "name": "上銀",
    "industry": null,
-   "net_shares": 994000,
-   "net_amount": 214207000,
+   "net_shares": -220000,
+   "net_amount": -87560000,
    "issuer_count": 1,
-   "consensus": 1,
+   "consensus": -1,
    "consensus_strong": false,
-   "span_days": 2,
-   "buyers": [
+   "span_days": 1,
+   "buyers": [],
+   "sellers": [
     "00981A"
    ],
-   "sellers": [],
-   "kind": "buy",
+   "kind": "sell",
    "by_fund": {
-    "00981A": 994000
+    "00981A": -220000
    },
    "exit_notes": {}
   },
-  "6669": {
-   "name": "緯穎",
+  "3596": {
+   "name": "智易",
    "industry": null,
-   "net_shares": 50000,
-   "net_amount": 79250000,
+   "net_shares": -360000,
+   "net_amount": -75600000,
    "issuer_count": 1,
-   "consensus": 1,
+   "consensus": -1,
    "consensus_strong": false,
-   "span_days": 2,
-   "buyers": [
+   "span_days": 1,
+   "buyers": [],
+   "sellers": [
     "00981A"
    ],
-   "sellers": [],
-   "kind": "buy",
+   "kind": "sell",
    "by_fund": {
-    "00981A": 50000
+    "00981A": -360000
    },
    "exit_notes": {}
   },
-  "2379": {
-   "name": "瑞昱",
+  "2059": {
+   "name": "川湖",
    "industry": null,
-   "net_shares": 150000,
-   "net_amount": 133500000,
+   "net_shares": 17000,
+   "net_amount": 109735000,
    "issuer_count": 1,
    "consensus": 1,
    "consensus_strong": false,
-   "span_days": 2,
+   "span_days": 1,
    "buyers": [
     "00403A"
    ],
    "sellers": [],
    "kind": "buy",
    "by_fund": {
-    "00403A": 150000
+    "00403A": 17000
+   },
+   "exit_notes": {}
+  },
+  "2308": {
+   "name": "台達電",
+   "industry": null,
+   "net_shares": 50000,
+   "net_amount": 55000000,
+   "issuer_count": 1,
+   "consensus": 1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [
+    "00403A"
+   ],
+   "sellers": [],
+   "kind": "buy",
+   "by_fund": {
+    "00403A": 50000
+   },
+   "exit_notes": {}
+  },
+  "2313": {
+   "name": "華通",
+   "industry": null,
+   "net_shares": 2400000,
+   "net_amount": 455981708,
+   "issuer_count": 2,
+   "consensus": 2,
+   "consensus_strong": true,
+   "span_days": 1,
+   "buyers": [
+    "00403A",
+    "00992A"
+   ],
+   "sellers": [],
+   "kind": "consensus_buy",
+   "by_fund": {
+    "00403A": 500000,
+    "00992A": 1900000
+   },
+   "exit_notes": {}
+  },
+  "2345": {
+   "name": "智邦",
+   "industry": null,
+   "net_shares": 110000,
+   "net_amount": 188100000,
+   "issuer_count": 1,
+   "consensus": 1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [
+    "00403A"
+   ],
+   "sellers": [],
+   "kind": "buy",
+   "by_fund": {
+    "00403A": 110000
+   },
+   "exit_notes": {}
+  },
+  "2891": {
+   "name": "中信金",
+   "industry": null,
+   "net_shares": 1500000,
+   "net_amount": 86100000,
+   "issuer_count": 1,
+   "consensus": 1,
+   "consensus_strong": false,
+   "span_days": 1,
+   "buyers": [
+    "00403A"
+   ],
+   "sellers": [],
+   "kind": "buy",
+   "by_fund": {
+    "00403A": 1500000
    },
    "exit_notes": {}
   },
   "6285": {
    "name": "啟碁",
    "industry": null,
-   "net_shares": -160000,
-   "net_amount": -41920000,
+   "net_shares": -190000,
+   "net_amount": -49780000,
    "issuer_count": 1,
    "consensus": -1,
    "consensus_strong": false,
-   "span_days": 2,
+   "span_days": 1,
+   "buyers": [],
+   "sellers": [
+    "00403A"
+   ],
+   "kind": "sell",
+   "by_fund": {
+    "00403A": -190000
+   },
+   "exit_notes": {
+    "00403A": "出清"
+   }
+  },
+  "6805": {
+   "name": "富世達",
+   "industry": null,
+   "net_shares": -160000,
+   "net_amount": -213600000,
+   "issuer_count": 1,
+   "consensus": -1,
+   "consensus_strong": false,
+   "span_days": 1,
    "buyers": [],
    "sellers": [
     "00403A"
@@ -187,372 +331,104 @@
    },
    "exit_notes": {}
   },
-  "6805": {
-   "name": "富世達",
+  "3105": {
+   "name": "穩懋",
    "industry": null,
-   "net_shares": -90000,
-   "net_amount": -109350000,
+   "net_shares": -256000,
+   "net_amount": -147711958,
    "issuer_count": 1,
    "consensus": -1,
    "consensus_strong": false,
-   "span_days": 2,
+   "span_days": 1,
    "buyers": [],
    "sellers": [
-    "00403A"
+    "00982A"
    ],
    "kind": "sell",
    "by_fund": {
-    "00403A": -90000
+    "00982A": -256000
    },
    "exit_notes": {}
   },
-  "3529": {
-   "name": "力旺電子",
+  "5536": {
+   "name": "聖暉*",
    "industry": null,
-   "net_shares": 197000,
-   "net_amount": 753525000,
-   "issuer_count": 2,
-   "consensus": 2,
-   "consensus_strong": true,
-   "span_days": 2,
-   "buyers": [
-    "00406A",
-    "00991A"
-   ],
-   "sellers": [],
-   "kind": "consensus_buy",
-   "by_fund": {
-    "00991A": 20000,
-    "00406A": 177000
-   },
-   "exit_notes": {}
-  },
-  "8046": {
-   "name": "南亞電路",
-   "industry": null,
-   "net_shares": -100000,
-   "net_amount": -45350000,
-   "issuer_count": 1,
-   "consensus": -1,
-   "consensus_strong": false,
-   "span_days": 2,
-   "buyers": [],
-   "sellers": [
-    "00991A"
-   ],
-   "kind": "sell",
-   "by_fund": {
-    "00991A": -100000
-   },
-   "exit_notes": {}
-  },
-  "2316": {
-   "name": "楠梓電",
-   "industry": null,
-   "net_shares": 1800000,
-   "net_amount": 283495317,
+   "net_shares": 56000,
+   "net_amount": 43847869,
    "issuer_count": 1,
    "consensus": 1,
    "consensus_strong": false,
-   "span_days": 2,
+   "span_days": 1,
    "buyers": [
     "00982A"
    ],
    "sellers": [],
    "kind": "buy",
    "by_fund": {
-    "00982A": 1800000
-   },
-   "exit_notes": {}
-  },
-  "3105": {
-   "name": "穩懋",
-   "industry": null,
-   "net_shares": 597000,
-   "net_amount": 313425010,
-   "issuer_count": 1,
-   "consensus": 1,
-   "consensus_strong": false,
-   "span_days": 2,
-   "buyers": [
-    "00406A"
-   ],
-   "sellers": [],
-   "kind": "buy",
-   "by_fund": {
-    "00982A": -3000,
-    "00406A": 600000
+    "00982A": 56000
    },
    "exit_notes": {}
   },
   "6510": {
    "name": "精測",
    "industry": null,
-   "net_shares": 70000,
-   "net_amount": 117270433,
-   "issuer_count": 2,
-   "consensus": 0,
+   "net_shares": -27000,
+   "net_amount": -45213966,
+   "issuer_count": 1,
+   "consensus": -1,
    "consensus_strong": false,
-   "span_days": 2,
-   "buyers": [
-    "00406A"
-   ],
+   "span_days": 1,
+   "buyers": [],
    "sellers": [
     "00982A"
    ],
-   "kind": "buy",
+   "kind": "sell",
    "by_fund": {
-    "00982A": -50000,
-    "00406A": 120000
+    "00982A": -27000
    },
-   "exit_notes": {}
+   "exit_notes": {
+    "00982A": "出清"
+   }
   },
-  "2404": {
-   "name": "漢唐",
+  "3653": {
+   "name": "健策",
    "industry": null,
-   "net_shares": 400000,
-   "net_amount": 370781667,
+   "net_shares": 20000,
+   "net_amount": 110299582,
    "issuer_count": 1,
    "consensus": 1,
    "consensus_strong": false,
-   "span_days": 2,
+   "span_days": 1,
    "buyers": [
     "00992A"
    ],
    "sellers": [],
    "kind": "buy",
    "by_fund": {
-    "00992A": 400000
-   },
-   "exit_notes": {}
-  },
-  "3044": {
-   "name": "健鼎",
-   "industry": null,
-   "net_shares": 400000,
-   "net_amount": 192195388,
-   "issuer_count": 1,
-   "consensus": 1,
-   "consensus_strong": false,
-   "span_days": 2,
-   "buyers": [
-    "00992A"
-   ],
-   "sellers": [],
-   "kind": "buy",
-   "by_fund": {
-    "00992A": 400000
+    "00992A": 20000
    },
    "exit_notes": {}
   },
   "3665": {
    "name": "貿聯-KY",
    "industry": null,
-   "net_shares": -385000,
-   "net_amount": -435029635,
+   "net_shares": -384000,
+   "net_amount": -433899688,
    "issuer_count": 1,
    "consensus": -1,
    "consensus_strong": false,
-   "span_days": 2,
+   "span_days": 1,
    "buyers": [],
    "sellers": [
     "00992A"
    ],
    "kind": "sell",
    "by_fund": {
-    "00992A": -385000
+    "00992A": -384000
    },
-   "exit_notes": {}
-  },
-  "2345": {
-   "name": "智邦科技",
-   "industry": null,
-   "net_shares": 280000,
-   "net_amount": 457800000,
-   "issuer_count": 1,
-   "consensus": 1,
-   "consensus_strong": false,
-   "span_days": 2,
-   "buyers": [
-    "00406A"
-   ],
-   "sellers": [],
-   "kind": "buy",
-   "by_fund": {
-    "00406A": 280000
-   },
-   "exit_notes": {}
-  },
-  "2360": {
-   "name": "致茂電子",
-   "industry": null,
-   "net_shares": 100000,
-   "net_amount": 88700000,
-   "issuer_count": 1,
-   "consensus": 1,
-   "consensus_strong": false,
-   "span_days": 2,
-   "buyers": [
-    "00406A"
-   ],
-   "sellers": [],
-   "kind": "buy",
-   "by_fund": {
-    "00406A": 100000
-   },
-   "exit_notes": {}
-  },
-  "2395": {
-   "name": "研華",
-   "industry": null,
-   "net_shares": 560000,
-   "net_amount": 451360000,
-   "issuer_count": 1,
-   "consensus": 1,
-   "consensus_strong": false,
-   "span_days": 2,
-   "buyers": [
-    "00406A"
-   ],
-   "sellers": [],
-   "kind": "buy",
-   "by_fund": {
-    "00406A": 560000
-   },
-   "exit_notes": {}
-  },
-  "3008": {
-   "name": "大立光電",
-   "industry": null,
-   "net_shares": 79000,
-   "net_amount": 320740000,
-   "issuer_count": 1,
-   "consensus": 1,
-   "consensus_strong": false,
-   "span_days": 2,
-   "buyers": [
-    "00406A"
-   ],
-   "sellers": [],
-   "kind": "buy",
-   "by_fund": {
-    "00406A": 79000
-   },
-   "exit_notes": {}
-  },
-  "3037": {
-   "name": "欣興電子",
-   "industry": null,
-   "net_shares": 1100000,
-   "net_amount": 608300000,
-   "issuer_count": 1,
-   "consensus": 1,
-   "consensus_strong": false,
-   "span_days": 2,
-   "buyers": [
-    "00406A"
-   ],
-   "sellers": [],
-   "kind": "buy",
-   "by_fund": {
-    "00406A": 1100000
-   },
-   "exit_notes": {}
-  },
-  "3443": {
-   "name": "創意電子",
-   "industry": null,
-   "net_shares": 39000,
-   "net_amount": 234975000,
-   "issuer_count": 1,
-   "consensus": 1,
-   "consensus_strong": false,
-   "span_days": 2,
-   "buyers": [
-    "00406A"
-   ],
-   "sellers": [],
-   "kind": "buy",
-   "by_fund": {
-    "00406A": 39000
-   },
-   "exit_notes": {}
-  },
-  "3702": {
-   "name": "大聯大控股",
-   "industry": null,
-   "net_shares": 2500000,
-   "net_amount": 238250000,
-   "issuer_count": 1,
-   "consensus": 1,
-   "consensus_strong": false,
-   "span_days": 2,
-   "buyers": [
-    "00406A"
-   ],
-   "sellers": [],
-   "kind": "buy",
-   "by_fund": {
-    "00406A": 2500000
-   },
-   "exit_notes": {}
-  },
-  "3711": {
-   "name": "日月光投資控股",
-   "industry": null,
-   "net_shares": 1450000,
-   "net_amount": 722100000,
-   "issuer_count": 1,
-   "consensus": 1,
-   "consensus_strong": false,
-   "span_days": 2,
-   "buyers": [
-    "00406A"
-   ],
-   "sellers": [],
-   "kind": "buy",
-   "by_fund": {
-    "00406A": 1450000
-   },
-   "exit_notes": {}
-  },
-  "6223": {
-   "name": "旺矽科技",
-   "industry": null,
-   "net_shares": 210000,
-   "net_amount": 619500000,
-   "issuer_count": 1,
-   "consensus": 1,
-   "consensus_strong": false,
-   "span_days": 2,
-   "buyers": [
-    "00406A"
-   ],
-   "sellers": [],
-   "kind": "buy",
-   "by_fund": {
-    "00406A": 210000
-   },
-   "exit_notes": {}
-  },
-  "6446": {
-   "name": "藥華醫藥",
-   "industry": null,
-   "net_shares": 300000,
-   "net_amount": 433500000,
-   "issuer_count": 1,
-   "consensus": 1,
-   "consensus_strong": false,
-   "span_days": 2,
-   "buyers": [
-    "00406A"
-   ],
-   "sellers": [],
-   "kind": "buy",
-   "by_fund": {
-    "00406A": 300000
-   },
-   "exit_notes": {}
+   "exit_notes": {
+    "00992A": "出清"
+   }
   }
  }
 }
