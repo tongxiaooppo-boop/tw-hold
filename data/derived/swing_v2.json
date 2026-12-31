@@ -1,9 +1,9 @@
 {
  "_meta": {
-  "asof": "2026-12-30",
-  "built_at": "2027-01-01T00:28:34+08:00",
+  "asof": "2026-12-31",
+  "built_at": "2027-01-01T04:28:07+08:00",
   "data_from": "2023-09-18",
-  "adj_last": "2026-12-30",
+  "adj_last": "2026-12-31",
   "raw_last": "2026-12-31",
   "etf_last": "2026-12-31",
   "shares_last": "2026-11-06",
@@ -12,8 +12,8 @@
   "N": 5,
   "filter": {
    "ma": 60,
-   "close_0050": 91.5,
-   "ma_0050": 98.59,
+   "close_0050": 90.9,
+   "ma_0050": 98.23,
    "bear": true
   }
  },
@@ -26,7 +26,7 @@
    "ytd": {
     "year": 2026,
     "ret": 0.993234,
-    "ret_0050": 0.414487,
+    "ret_0050": 0.405211,
     "mdd": -0.131294,
     "n_trades": 35,
     "nav": [
@@ -989,6 +989,10 @@
      [
       "2026-12-30",
       1993234
+     ],
+     [
+      "2026-12-31",
+      1993234
      ]
     ]
    },
@@ -1008,11 +1012,6 @@
    },
    "signals": [
     {
-     "ticker": "2412",
-     "name": "中華電",
-     "taken": false
-    },
-    {
      "ticker": "2603",
      "name": "長榮",
      "taken": false
@@ -1023,13 +1022,28 @@
      "taken": false
     },
     {
-     "ticker": "2466",
-     "name": "冠西電",
+     "ticker": "2618",
+     "name": "長榮航",
      "taken": false
     },
     {
-     "ticker": "2006",
-     "name": "東和鋼鐵",
+     "ticker": "6285",
+     "name": "啟碁",
+     "taken": false
+    },
+    {
+     "ticker": "2451",
+     "name": "創見",
+     "taken": false
+    },
+    {
+     "ticker": "1229",
+     "name": "聯華",
+     "taken": false
+    },
+    {
+     "ticker": "2466",
+     "name": "冠西電",
      "taken": false
     },
     {
@@ -1038,18 +1052,28 @@
      "taken": false
     },
     {
+     "ticker": "3596",
+     "name": "智易",
+     "taken": false
+    },
+    {
+     "ticker": "2464",
+     "name": "盟立",
+     "taken": false
+    },
+    {
      "ticker": "2504",
      "name": "國產",
      "taken": false
     },
     {
-     "ticker": "6561",
-     "name": "是方",
+     "ticker": "3029",
+     "name": "零壹",
      "taken": false
     },
     {
-     "ticker": "3029",
-     "name": "零壹",
+     "ticker": "1215",
+     "name": "卜蜂",
      "taken": false
     },
     {
@@ -1063,23 +1087,8 @@
      "taken": false
     },
     {
-     "ticker": "3704",
-     "name": "合勤控",
-     "taken": false
-    },
-    {
-     "ticker": "6146",
-     "name": "耕興",
-     "taken": false
-    },
-    {
      "ticker": "8099",
      "name": "大世科",
-     "taken": false
-    },
-    {
-     "ticker": "3703",
-     "name": "欣陸",
      "taken": false
     }
    ],
@@ -1514,7 +1523,7 @@
    "ytd": {
     "year": 2026,
     "ret": 0.440495,
-    "ret_0050": 0.414487,
+    "ret_0050": 0.405211,
     "mdd": -0.21141,
     "n_trades": 43,
     "nav": [
@@ -2477,6 +2486,10 @@
      [
       "2026-12-30",
       1440494
+     ],
+     [
+      "2026-12-31",
+      1440494
      ]
     ]
    },
@@ -2496,8 +2509,28 @@
    },
    "signals": [
     {
-     "ticker": "6561",
-     "name": "是方",
+     "ticker": "2379",
+     "name": "瑞昱",
+     "taken": false
+    },
+    {
+     "ticker": "2451",
+     "name": "創見",
+     "taken": false
+    },
+    {
+     "ticker": "6214",
+     "name": "精誠",
+     "taken": false
+    },
+    {
+     "ticker": "2634",
+     "name": "漢翔",
+     "taken": false
+    },
+    {
+     "ticker": "3596",
+     "name": "智易",
      "taken": false
     },
     {
@@ -2506,8 +2539,13 @@
      "taken": false
     },
     {
-     "ticker": "3704",
-     "name": "合勤控",
+     "ticker": "2480",
+     "name": "敦陽科",
+     "taken": false
+    },
+    {
+     "ticker": "2543",
+     "name": "皇昌",
      "taken": false
     }
    ],
@@ -3038,7 +3076,7 @@
    "ytd": {
     "year": 2026,
     "ret": -0.151083,
-    "ret_0050": 0.414487,
+    "ret_0050": 0.405211,
     "mdd": -0.413043,
     "n_trades": 29,
     "nav": [
@@ -4000,6 +4038,10 @@
      ],
      [
       "2026-12-30",
+      848917
+     ],
+     [
+      "2026-12-31",
       848917
      ]
     ]
