@@ -1,0 +1,60 @@
+name: 重大訊息每日收集
+
+# 官方 OpenAPI（上市 t187ap04_L／上櫃 mopsfin_t187ap04_O）沒有日期參數，只給「前一天」整天，過了就補不回來。
+# 換日時間（2026-12 實測）：上市約隔天 05:23～06:02；上櫃約隔天 13:53～15:00。所以 16 點後～隔天 05 點前，兩市都是前一天的完整版。
+# 2027-01-01 從 rebuild.yml 拆出來：跟著 rebuild 跑時間不固定，會落在兩市換日中間或整天沒跑而漏掉。
+# 主班由 Cloudflare 鬧鐘觸發（cloudflare/schedule.js）：台北 16:23、23:43，含週末與假日（公司假日也會發公告）。
+# 備援：GitHub cron 台北 09:53（常延遲數小時）——上市仍是前一天的；上櫃要等延遲到 15 點後才是，更早跑拿到的是前前天（冪等，無害）。
+# 只有這支寫 material_news.parquet；自己一個 concurrency 群組——不跟 rebuild 共用 refdata-pcf，
+# 因為 GitHub 同群組只留一個等候中的 run，共用會把排隊中的 rebuild 擠掉。
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        type: string
+        default: "manual"
+        required: false
+  schedule:
+    - cron: "53 1 * * *"
+
+permissions:
+  contents: write            # 覆蓋本 repo 的 derived-latest Release 資產
+
+concurrency:
+  group: material-news
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install pandas pyarrow requests
+
+      # --require-existing：下載失敗就中止，不會用只有一天的小檔蓋掉歷史
+      - name: 下載既有 → 併入今天官方 OpenAPI → 傳回
+        id: news
+        timeout-minutes: 8
+        run: |
+          mkdir -p data/derived
+          python scripts/release_put.py recover derived-latest
+          gh release download derived-latest -R "$GITHUB_REPOSITORY" -p material_news.parquet -D data/derived --clobber
+          python scripts/collect_material_news.py --require-existing
+          python scripts/release_put.py put derived-latest data/derived/material_news.parquet
+
+      - name: 有一個市場沒抓到就讓 job 變紅
+        if: steps.news.outputs.failed != ''
+        run: |
+          echo "::error::${{ steps.news.outputs.failed }} 沒抓到——另一市場已存檔上傳；下一班還補得到，兩班都失敗就手動重跑這支"
+          exit 1

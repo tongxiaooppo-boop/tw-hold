@@ -123,6 +123,19 @@ def read_tsd(news_dir: Path, since: str) -> pd.DataFrame:
     return d[COLS].reset_index(drop=True)
 
 
+def missing_days(df: pd.DataFrame, now: datetime, lookback: int = 7) -> list[str]:
+    """最近 lookback 天裡、官方已換日但某市場一筆都沒有的日子，回 ["2026-12-31 tpex", …]。
+    官方 OpenAPI 只給前一天整天、沒有日期參數，過了就補不回來（只能靠每週 TSD）。換日：上市隔天清晨、上櫃隔天約 14～15 點，
+    所以台北 16 點後才把「昨天」算進來。週末假日也查：2026 全年只有 1 個週日上市 0 筆，其餘天天都有 → 只當提醒。"""
+    last = now.date() - timedelta(days=1 if now.hour >= 16 else 2)
+    have = set(zip(df["date"], df["market"]))
+    out = []
+    for i in range(lookback):
+        d = last - timedelta(days=i)
+        out += [f"{d} {m}" for m in ("twse", "tpex") if (d.isoformat(), m) not in have]
+    return sorted(out)
+
+
 def merge(old: pd.DataFrame | None, new: list[pd.DataFrame], today: str, keep_days: int = KEEP_DAYS) -> pd.DataFrame:
     parts = [x for x in ([old] if old is not None else []) + list(new) if x is not None and len(x)]
     if not parts:

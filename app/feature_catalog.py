@@ -9,7 +9,7 @@
 """
 from __future__ import annotations
 
-UPDATED = "2026-12-08"      # 這份說明最後核對日期（改內容時一起改）
+UPDATED = "2027-01-01"      # 這份說明最後核對日期（改內容時一起改）
 
 # 一天的資料接力（白話），畫面最上方顯示
 FLOW = [
@@ -171,6 +171,8 @@ JOBS = [
      "when": "週一～五 15:23、16:43", "trigger": "鬧鐘", "times": ["15:23", "16:43"]},
     {"workflow": "tw-hold/revenue_watch.yml", "what": "月營收公布期間重算排行",
      "when": "每月 1～17 日 18:47、23:23；2～18 日 07:47", "trigger": "鬧鐘", "times": ["18:47", "23:23", "07:47"]},
+    {"workflow": "tw-hold/material_news.yml", "what": "收集上市、上櫃公司重大訊息主旨",
+     "when": "每天 16:23、23:43（含假日）；備援隔天 09:53", "trigger": "鬧鐘", "times": ["16:23", "23:43"]},
     {"workflow": "tw-hold/heartbeat.yml", "what": "開盤前檢查資料有沒有過期",
      "when": "週一～五 08:23", "trigger": "鬧鐘", "times": ["08:23"]},
     {"workflow": "tw-hold/pcf_retry.yml", "what": "主動式 ETF 持股晚到時補抓",

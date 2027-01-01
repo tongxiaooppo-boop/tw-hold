@@ -107,5 +107,25 @@ def test_cli_one_fetch_fail_still_writes(tmp_path, monkeypatch):
             raise OSError("斷線")
         return [TPEX_ROW]
     monkeypatch.setattr(mn, "fetch_json", fake)
+    gho = tmp_path / "gho"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(gho))
     assert cmn.main(["--out", str(out), "--today", "2026-12-01"]) == 0
     assert len(pd.read_parquet(out)) == 2
+    assert gho.read_text(encoding="utf-8") == "failed=TWSE\n"          # 存檔上傳完才由 workflow 變紅
+
+
+def test_missing_days_16點後才算昨天():
+    from datetime import datetime
+    have = _df([[d, "09:00:00", "1101", "台泥", m, "x", None, None, "t"]
+                for d, m in (("2026-12-31", "twse"), ("2026-12-30", "twse"), ("2026-12-30", "tpex"))])
+    assert mn.missing_days(have, datetime(2027, 1, 1, 16, 23), lookback=2) == ["2026-12-31 tpex"]
+    assert mn.missing_days(have, datetime(2027, 1, 1, 9, 53), lookback=1) == []                      # 上櫃還沒換日，不報 12/31
+    assert mn.missing_days(have.iloc[0:0], datetime(2026, 12, 28, 23, 43), lookback=1) == ["2026-12-27 tpex", "2026-12-27 twse"]   # 週日也查
+
+
+def test_只有_material_news_yml_寫重大訊息():
+    wf = ROOT / ".github" / "workflows"
+    w = [p.name for p in wf.glob("*.yml") if "collect_material_news.py" in p.read_text(encoding="utf-8")]
+    assert w == ["material_news.yml"]
+    y = (wf / "material_news.yml").read_text(encoding="utf-8")
+    assert "--require-existing" in y and "group: material-news" in y and "source:" in y
