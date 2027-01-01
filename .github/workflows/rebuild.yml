@@ -430,6 +430,7 @@ jobs:
           TWSWING_BUNDLE_PAT: ${{ secrets.TWSWING_BUNDLE_PAT }}
         run: python fetch_bundle.py
       - name: 月營收補 MOPS 缺月
+        if: steps.due.outputs.run == 'true'
         continue-on-error: true
         run: python scripts/merge_mops_into_revenue.py
 
