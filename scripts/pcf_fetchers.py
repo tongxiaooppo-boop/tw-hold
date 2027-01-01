@@ -424,7 +424,8 @@ _FETCHERS = {"tongyi": fetch_tongyi, "capital": fetch_capital, "fuhwa": fetch_fu
 # ── TWSE 收盤價（算折溢價用；PCF 只給淨值，沒有市價）───────────────────────
 # `STOCK_DAY_ALL` 是官方每日全市場收盤行情、免驗證，一次回全部證券（含 ETF）
 # 一天份，不用逐檔查。這 6 檔全是上市（無上櫃），只打 TWSE 這支就夠。
-_TWSE_DAY_ALL = "https://www.twse.com.tw/exchangeReport/STOCK_DAY_ALL"
+# `?response=open_data`＝政府資料開放平臺 11549 登記的下載網址（開放授權）；欄位順序與不帶參數時相同（2027-01-01 改）
+_TWSE_DAY_ALL = "https://www.twse.com.tw/exchangeReport/STOCK_DAY_ALL?response=open_data"
 
 
 def _roc_compact(s: str) -> str:

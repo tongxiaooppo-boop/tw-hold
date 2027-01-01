@@ -1,5 +1,7 @@
 """預告表快照：OpenAPI／網站兩種來源正規化結果一致、舊格式升級、累積檔只增不減、同抓取日取代。"""
 import sys
+
+import pytest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -47,20 +49,16 @@ def test_save_load_roundtrip_and_same_day_replaced(tmp_path, monkeypatch):
     assert len(loaded) == 2 and loaded[-1]["source"] == "web"                       # 同日取代、不重複
 
 
-def test_fetch_falls_back_to_web(monkeypatch):
+@pytest.mark.parametrize("bad, js", [(True, []), (False, [])])
+def test_fetch_失敗或0筆就報錯_不打網站(monkeypatch, bad, js):
+    """2027-01-01 拿掉網站端點退路：只准打 OpenAPI 一次。"""
     calls = []
 
     class R:
-        def __init__(s, js, bad=False): s.js, s.bad = js, bad
         def raise_for_status(s):
-            if s.bad: raise RuntimeError("boom")
-        def json(s): return s.js
-
-    def fake_get(url, **kw):
-        calls.append(url)
-        if "openapi" in url:
-            return R([], bad=True)
-        return R({"stat": "OK", "fields": F, "data": _web()})
-    monkeypatch.setattr(fs.requests, "get", fake_get)
-    src, rows = fs.fetch()
-    assert src == "web" and len(rows) == 2 and len(calls) == 2
+            if bad: raise RuntimeError("boom")
+        def json(s): return js
+    monkeypatch.setattr(fs.requests, "get", lambda url, **kw: calls.append(url) or R())
+    with pytest.raises(RuntimeError):
+        fs.fetch()
+    assert calls == [fs.URL_OPENAPI]

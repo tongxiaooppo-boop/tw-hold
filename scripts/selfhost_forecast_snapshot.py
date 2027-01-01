@@ -1,12 +1,13 @@
 """存「除權除息預告表」快照（證交所 TWT48U）——量測預告提前多久、預掛下一週的還原參數用。
 
 TWT48U 只有未來事件、沒有歷史，所以每次存一份當天快照，累積後才知道各類事件實際預告提前幾天。
-- **來源順序：OpenAPI `TWT48U_ALL`（官方開放授權，OGDL）→ 失敗才退回網站端點 `rwd/zh/exRight/TWT48U`。**
+- **來源只有 OpenAPI `TWT48U_ALL`（官方開放授權，OGDL）**；2027-01-01 拿掉網站端點退路（網站條款不准自動下載，且
+  `openapi_daily.yml` 每天已存同一份預告表，缺一週不影響）。
   2026-10-06 實測兩者內容完全相同（62 件、(代號,日期) 集合一致、配股率／現增配股率／認購價／現金股利全部相同；
   網站版的「待公告」＝OpenAPI 的空字串）。OpenAPI 多 4 個欄位（SharesOffered 等，只有現增事件有值），目前不存。
 - 官方請求：每次執行 1 次（每週一次的收集時順便跑，不增加頻率）。
 - 輸出：data/selfhost/forecast_twt48u.jsonl（累積檔：一次抓取一列＝{_fetched, source, rows}；同抓取日重跑取代該列、只增不減）。
-  舊格式（`fields`／`data`，網站版原樣）讀取時自動轉成同一種 rows。
+  舊格式（`fields`／`data`，以前的網站版）讀取時自動轉成同一種 rows。
   放進 Release `selfhost-data`（selfhost_collect.yml 每週下載→補一列→上傳）。
 - rows 欄位：code、name、ex（除權除息日，ISO）、kind（權／息／權息）、stock_ratio（無償配股率）、sub_ratio（現增配股率）、
   sub_price（認購價）、cash（現金股利；「待公告」＝None，ETF 常見）。
@@ -29,7 +30,6 @@ from reference.tpe_time import taipei_date  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "data" / "selfhost" / "forecast_twt48u.jsonl"
 URL_OPENAPI = "https://openapi.twse.com.tw/v1/exchangeReport/TWT48U_ALL"
-URL_WEB = "https://www.twse.com.tw/rwd/zh/exRight/TWT48U?response=json"
 UA = {"User-Agent": "Mozilla/5.0"}
 
 
@@ -69,22 +69,13 @@ def normalize_web(fields: list[str], data: list[list]) -> list[dict]:
 
 
 def fetch() -> tuple[str, list[dict]]:
-    """OpenAPI 優先；失敗（連線、非 JSON、0 筆）才退回網站端點。回 (來源, rows)。"""
-    try:
-        r = requests.get(URL_OPENAPI, headers=UA, timeout=60)
-        r.raise_for_status()
-        rows = normalize_openapi(r.json())
-        if rows:
-            return "openapi", rows
-        print("[forecast] OpenAPI 回 0 筆，改用網站端點")
-    except Exception as e:  # noqa: BLE001
-        print(f"[forecast] OpenAPI 失敗（{type(e).__name__}: {e}），改用網站端點")
-    r = requests.get(URL_WEB, headers=UA, timeout=60)
+    """只走 OpenAPI；失敗或 0 筆就報錯（這週少一份快照，不退回網站端點）。回 (來源, rows)。"""
+    r = requests.get(URL_OPENAPI, headers=UA, timeout=60)
     r.raise_for_status()
-    j = r.json()
-    if j.get("stat") != "OK" or not j.get("data"):
-        raise RuntimeError(f"TWT48U 回應異常：stat={j.get('stat')} rows={len(j.get('data') or [])}")
-    return "web", normalize_web(j["fields"], j["data"])
+    rows = normalize_openapi(r.json())
+    if not rows:
+        raise RuntimeError("TWT48U_ALL 回 0 筆")
+    return "openapi", rows
 
 
 def _upgrade(rec: dict) -> dict:
