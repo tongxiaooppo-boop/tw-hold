@@ -745,3 +745,35 @@ def test_main_returns_0_when_whole_run_outside_windows(monkeypatch, capsys):
     monkeypatch.setattr(oa, "collect_inst", lambda today, fetched, table, hour=24: (table, False))
     assert oa.main() == 0
     assert "全部在時段外" in capsys.readouterr().out
+
+
+# ───────── 成交量早版／定版（2027-01-01：16:08 抓的量不含鉅額，打包又扣一次）─────────
+def _web(vol, fetched, lm=pd.NaT, mk="TW", src=None):
+    return pd.DataFrame([{**{c: 1.0 for c in oa.PRICE_COLS}, "ticker": "2330", "market": mk, "date": pd.Timestamp("2026-12-31"), "volume": vol,
+                          "src": src or oa.SRC_WEB_MI_INDEX, "last_modified": pd.Timestamp(lm), "fetched_at": pd.Timestamp(fetched)}])[oa.PRICE_COLS]
+
+
+def test_price_prelim_看官方檔案時間_沒有才看抓取時間():
+    d = date(2026, 12, 31)
+    assert oa.price_prelim(_web(1.0, "2026-12-31 08:08"), d)                                      # 台北 16:08
+    assert not oa.price_prelim(_web(1.0, "2026-12-31 15:08"), d)                                  # 台北 23:08
+    assert oa.price_prelim(_web(1.0, "2026-12-31 15:08", "2026-12-31 08:00:06", "TWO"), d)        # 23:08 抓到但官方檔仍是 16:00 版
+    assert not oa.price_prelim(_web(1.0, "2026-12-31 15:08", "2026-12-31 12:00:06", "TWO"), d)    # 20:00 版起含鉅額
+    assert not oa.price_prelim(_web(1.0, "2026-12-31 08:08").drop(columns=["last_modified", "fetched_at"]), d)
+
+
+def test_needs_final_refetch_只在定版時間後():
+    from datetime import datetime as dt
+    t, d = _web(1.0, "2026-12-31 08:08"), date(2026, 12, 31)
+    assert not oa.needs_final_refetch(t, "TW", d, dt(2026, 12, 31, 18, 0))                       # 傍晚再觸發：仍是取到就停
+    assert oa.needs_final_refetch(t, "TW", d, dt(2026, 12, 31, 23, 7))
+    assert oa.needs_final_refetch(t, "TW", d, dt(2027, 1, 1, 4, 7))                              # 23 點班失敗，清晨班補
+    assert not oa.needs_final_refetch(_web(2.0, "2026-12-31 15:08"), "TW", d, dt(2027, 1, 1, 4, 7))
+
+
+def test_merge_day_早版換定版_反向與重跑都不換():
+    early, final = _web(100.0, "2026-12-31 08:08"), _web(150.0, "2026-12-31 15:08")
+    t, act = oa.merge_day(early, final, oa.PRICE_COLS)
+    assert act == "replaced" and t.volume.tolist() == [150.0]
+    assert oa.merge_day(t, early, oa.PRICE_COLS)[1] == "skipped"
+    assert oa.merge_day(t, _web(150.0, "2026-12-31 20:08"), oa.PRICE_COLS)[1] == "skipped"

@@ -12,6 +12,10 @@
 六項（日線／法人／融資券 × 上市／上櫃）各自的最後資料日取最小值＝完整日。完整日之後的列**整批不進這一版**
 （只發佈價、法人、融資都齊的日子；半新半舊不發佈），在 manifest 記為 pending。
 
+## 早版成交量（2027-01-01）
+每日表 16:08 抓的量還沒併入當日鉅額，21 點後那班會重抓成定版。重抓失敗時這裡把「由每日表補入、量仍是早版」的 (市場, 日)
+寫進 manifest 的 `volume_prelim_days`，`selfhost_to_datapack` 對這些日子不扣鉅額——否則同一筆鉅額會被扣兩次。
+
 ## 休市日（B2 配套）
 manifest 附 `closed_days`（證交所 holidaySchedule 的休市日，只留平日、排序的 ISO 日期）。tw-swing 的 `pack_source` 用它算
 「落後幾個交易日」；沒附時 swing 只當週末休市，連假後會多算 1 天落後（偏向退回上游／最後一槍誤判紅燈）。
@@ -43,6 +47,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from selfhost_adjust import CLASS as EVENT_CLASS, CONFLICT_TOL, PRIORITY  # noqa: E402
+from selfhost_openapi_daily import prelim_days  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SH = ROOT / "data" / "selfhost"
@@ -489,7 +494,12 @@ def main(argv=None) -> int:
             h.update(n.encode())
             h.update(pd.util.hash_pandas_object(pd.read_parquet(f), index=False).values.tobytes())
     closed_days, closed_src = closed_days_for_manifest()
-    manifest = {"complete_day": str(cday.date()), "cday_rows": cday_rows(merged, cday), "rowcount_fallback": thin, "rows_confirmed": sorted(k for k, d in confirmed if d == cday), "closed_days": closed_days, "closed_days_source": closed_src, "input_hash": h.hexdigest(), "last_dates": lasts, "pending_after_complete_day": pending,
+    daily_px = _read(ddir / TABLES["raw_prices"][1])
+    prelim = [] if daily_px is None or daily_px.empty else sorted(
+        k for k in (f"{mk} {d.date()}" for mk, d in prelim_days(daily_px) if d <= cday) if k in reports["raw_prices"]["appended"])
+    if prelim:
+        print(f"[merge] 量還是早版（未含鉅額，打包不再扣）：{prelim}")
+    manifest = {"volume_prelim_days": prelim, "complete_day": str(cday.date()), "cday_rows": cday_rows(merged, cday), "rowcount_fallback": thin, "rows_confirmed": sorted(k for k, d in confirmed if d == cday), "closed_days": closed_days, "closed_days_source": closed_src, "input_hash": h.hexdigest(), "last_dates": lasts, "pending_after_complete_day": pending,
                 "events_through": str(ev_through.date()) if ev_through is not None else None,
                 "events_gap_days": gap_days, "gaps": gaps,
                 "events_from_daily": ev_from_daily,

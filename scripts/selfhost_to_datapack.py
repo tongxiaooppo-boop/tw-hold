@@ -74,9 +74,10 @@ VOLUME_BASIS = "官方成交股數扣單一證券鉅額（不扣組合型、零�
 
 
 def subtract_block(px: pd.DataFrame, block: pd.DataFrame | None, status: pd.DataFrame | None,
-                   block_sha256: str | None = None) -> tuple[pd.DataFrame, dict]:
+                   block_sha256: str | None = None, prelim_days: list[str] | None = None) -> tuple[pd.DataFrame, dict]:
     """成交量扣當日鉅額成交股數：volume = max(volume − block_volume, 0)；(ticker, date, market) 三鍵左併，缺 block 不扣。
-    px 需有 ticker／market／date／volume。回 (新 px, stats)。block 為 None → 原樣回傳、applied False。"""
+    px 需有 ticker／market／date／volume。回 (新 px, stats)。block 為 None → 原樣回傳、applied False。
+    prelim_days（"市場 YYYY-MM-DD"，來自 merge manifest）：量是還沒併入鉅額的早版，不扣，否則會扣兩次。"""
     if block is None:
         return px, {"applied": False}
     b = block[["date", "ticker", "market", "block_volume"]].copy()
@@ -89,12 +90,15 @@ def subtract_block(px: pd.DataFrame, block: pd.DataFrame | None, status: pd.Data
     bv = m["block_volume"].to_numpy(dtype="float64")
     vol = m["volume"].to_numpy(dtype="float64")
     hit = ~pd.isna(bv)
+    early = (m["market"].astype(str) + " " + pd.to_datetime(m["date"]).dt.strftime("%Y-%m-%d")).isin(prelim_days or []).to_numpy()
+    n_early = int((hit & early).sum())
+    hit = hit & ~early
     new = vol.copy()
     new[hit] = (vol[hit] - bv[hit]).clip(min=0)
     clipped = int((hit & (bv > vol)).sum())
     out = out.drop(columns="_k")
     out["volume"] = new if px["volume"].dtype.kind == "f" else new.astype(px["volume"].dtype)
-    stats: dict = {"applied": True, "rows": int(hit.sum()), "clipped": clipped, "sha256": block_sha256,
+    stats: dict = {"applied": True, "rows": int(hit.sum()), "clipped": clipped, "prelim_not_subtracted": n_early, "sha256": block_sha256,
                    "coverage": {}, "fail_dates": None}
     if status is not None and len(status):
         st = status.copy()
@@ -303,10 +307,11 @@ def main(argv=None) -> int:
         status = pd.read_parquet(bst) if bst is not None and bst.exists() else None
         px = adj.merge(raw.assign(date=pd.to_datetime(raw["date"])).drop_duplicates(["ticker", "date"])[["ticker", "date", "market"]],
                        on=["ticker", "date"], how="left")
-        px, bstats = subtract_block(px, pd.read_parquet(bpath), status, hashlib.sha256(bpath.read_bytes()).hexdigest())
+        prelim = json.loads(Path(a.manifest).read_text(encoding="utf-8")).get("volume_prelim_days") if a.manifest and Path(a.manifest).exists() else None
+        px, bstats = subtract_block(px, pd.read_parquet(bpath), status, hashlib.sha256(bpath.read_bytes()).hexdigest(), prelim)
         adj = px.drop(columns="market")
         fdates = bstats.get("fail_dates")
-        print(f"[block] 扣鉅額 {bstats['rows']} 列（夾 0：{bstats['clipped']}）；coverage {bstats['coverage']}")
+        print(f"[block] 扣鉅額 {bstats['rows']} 列（夾 0：{bstats['clipped']}；早版量不扣：{bstats['prelim_not_subtracted']}）；coverage {bstats['coverage']}")
         if fdates and any(fdates.values()):
             print(f"::warning::鉅額待補日（下一班補抓後重做）：{fdates}", file=sys.stderr)
     if a.manifest and Path(a.manifest).exists():

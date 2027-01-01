@@ -127,3 +127,12 @@ def test_workflow_鉅額步驟():
     assert "--block " in zipstep["run"]
     pub = next(s for s in steps if s.get("name", "").startswith("發佈"))
     assert "block_trades" in pub["run"] and "block_status" in pub["run"]
+
+
+def test_subtract_block_早版量不扣():
+    """16:08 抓的量本來就不含鉅額：manifest 列出的 (市場, 日) 不扣，其他日子照扣。"""
+    blk = _blk([[D1, "3709", "TWO", 6_000_000]])
+    out, stats = subtract_block(_px(263_225), blk, None, None, [f"TWO {D1.date()}"])
+    assert out["volume"].iloc[0] == 263_225 and stats["rows"] == 0 and stats["prelim_not_subtracted"] == 1
+    out, stats = subtract_block(_px(6_263_225), blk, None, None, [f"TW {D1.date()}", f"TWO {D2.date()}"])
+    assert out["volume"].iloc[0] == 263_225 and stats["rows"] == 1 and stats["prelim_not_subtracted"] == 0

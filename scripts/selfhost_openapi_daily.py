@@ -75,6 +75,8 @@ SRC_TPEX_DC = "openapi_dc"   # 上櫃改用 daily_close_quotes 後的標記；�
 SRC_WEB_MARGN = "web_mi_margn"
 MARGN_TODAY_AFTER_HOUR = 22     # 上市融資約台北 21:00～22:00 才公布：白天到 22:00 前整段不打（今天、前一天都不打）；實測輪詢後再調
 PRICE_FROM_HOUR = 16            # 日線（上市＋上櫃）官方約 14:00 起陸續出、使用者設定 16:00 起；之前不請求（官方還沒公布不去打）
+PRICE_FINAL_HOUR = 21           # 當日成交量「定版」：鉅額（含組合型）傍晚才併進官方成交股數。2026-10-06～12-31 逐日比對：台北 21 點後抓的兩市全含鉅額、16:08 抓的全不含
+PRICE_FINAL_LM_HOUR = 20        # 有 Last-Modified 的（上櫃）看官方檔案產生時間：16:00 版不含、20:00 版起含
 PRICE_QUIET_FROM_HOUR = 8       # 隔日清晨班（04:02）仍收；08:00～16:00 一律不請求
 INST_FROM_HOUR = 18            # 三大法人約台北 16:15～17:00 才齊（使用者設定 18:00 起）；之前不請求
 INST_QUIET_FROM_HOUR = 8        # 隔日清晨班（04:02）補前一晚漏的；08:00～18:00 不請求
@@ -234,7 +236,8 @@ def merge_day(old: pd.DataFrame, new: pd.DataFrame, cols: list[str]) -> tuple[pd
         new_rank = SRC_RANK.get(new["src"].iloc[0], 0)
         if new_rank < old_rank:
             return old, "skipped"                                   # 舊端點不能蓋掉新端點的資料（不論 Last-Modified）
-        if new_rank == old_rank and (pd.isna(new_lm) or (pd.notna(old_lm) and new_lm <= old_lm)):
+        finalize = price_prelim(old.loc[mask], pd.Timestamp(d).date()) and not price_prelim(new, pd.Timestamp(d).date())   # 早版量 → 定版量
+        if new_rank == old_rank and not finalize and (pd.isna(new_lm) or (pd.notna(old_lm) and new_lm <= old_lm)):
             return old, "skipped"                                   # 同來源：Last-Modified 沒比較新就略過；只有單向升級才無視它
         if len(new) < SHRINK_RATIO * int(mask.sum()):
             return old, "shrunk"                                    # 縮水保護不分來源
@@ -345,6 +348,27 @@ def price_stored(table: pd.DataFrame, market: str, d: date) -> bool:
     if m.empty:
         return False
     return market != "TW" or bool((m["src"] == SRC_WEB_MI_INDEX).any())
+
+
+def price_prelim(rows: pd.DataFrame, d: date) -> bool:
+    """這一天（單一市場）的成交量是不是「還沒併入鉅額」的早版。看官方檔案產生時間；沒有（上市官網）才看抓取時間。都不知道＝當定版。"""
+    for c, h in (("last_modified", PRICE_FINAL_LM_HOUR), ("fetched_at", PRICE_FINAL_HOUR)):
+        t = pd.to_datetime(rows[c]).max() if c in rows.columns and len(rows) else pd.NaT
+        if pd.notna(t):
+            return t < pd.Timestamp(d) + pd.Timedelta(hours=h - 8)      # 兩欄都是 UTC、無時區
+    return False
+
+
+def prelim_days(table: pd.DataFrame) -> set[tuple[str, pd.Timestamp]]:
+    """每日日線表裡量還是早版的 (市場, 日)——產資料包時這些日子不能再扣鉅額（selfhost_daily_merge 寫進 manifest）。"""
+    return {(mk, pd.Timestamp(d)) for (mk, d), g in table.groupby(["market", "date"]) if price_prelim(g, pd.Timestamp(d).date())}
+
+
+def needs_final_refetch(table: pd.DataFrame, market: str, d: date, now: datetime) -> bool:
+    """已存的是早版、現在又過了定版時間 → 再請求一次，把量換成含鉅額的定版。"""
+    if now.replace(tzinfo=None) < datetime(d.year, d.month, d.day, PRICE_FINAL_HOUR):
+        return False
+    return price_prelim(table[(table["market"] == market) & (table["date"] == pd.Timestamp(d))], d)
 
 
 def fetch_twse_web(d: date, fetched) -> pd.DataFrame | None:
@@ -717,9 +741,9 @@ def main() -> int:
             continue                                  # 官方還沒公布的時段：不請求、不記 log
         in_window += 1
         target = price_target(today, now.hour, closed)
-        if name in ("twse_day", "tpex_day") and price_stored(tables[PRICES], mk, target):
+        if name in ("twse_day", "tpex_day") and price_stored(tables[PRICES], mk, target) and not needs_final_refetch(tables[PRICES], mk, target, now):
             ok += 1                                   # 已存＝成功（不計的話，目標日都已存的班次會回傳 1、整個 workflow 變紅）
-            continue                                  # 取到就停：目標日已存，不再請求（也不會被隔天的重產版覆蓋）
+            continue                                  # 取到就停：目標日已存定版（或還沒到定版時間），不再請求
         if name == "twse_day":                        # 官網帶日期端點為主；失敗（None）才退回 OpenAPI 備援；空＝尚未公布，不退備援
             wdf = fetch_twse_web(target, fetched)
             wnt = _drain_web_notrade()                # 不論結果都取走（全域清單）；只有日線被接受時才併入
