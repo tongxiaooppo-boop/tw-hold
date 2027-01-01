@@ -11,7 +11,7 @@
 - `selfhost_dir/shares.parquet`：ticker, market, date, issued_shares, src（**停在 2026-11-06**，D04 已退排程 → 一律往後 ffill）
 - `universe_path`（bundle `fundamentals/universe.parquet`）：ticker, stock_name, industry, listed_shares …
 - `bundle_dir/revenue.parquet`：ticker, month('YYYY-MM' 字串), revenue, announced
-- `etf_dir/prices.parquet`＋`events.parquet`：0050 含息還原（同 bt/data.py load_0050）
+- `etf_dir/etf_prices.parquet`＋`etf_events.parquet`：0050 含息還原（同 bt/data.py load_0050）
 
 CI 取得 raw_prices／shares：`gh release download selfhost-data -p raw_prices.parquet -p shares.parquet -D data/selfhost --clobber`；
 合併後原始價：`gh release download datapack-selfhost -p raw_prices_merged.parquet -D data/selfhost --clobber`（rebuild.yml 已接線）。
@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[2]
 BUNDLE_DIR = ROOT / "data" / "upstream"
 SELFHOST_DIR = ROOT / "data" / "selfhost"
 UNIVERSE_PATH = BUNDLE_DIR / "fundamentals" / "universe.parquet"
-ETF_DIR = ROOT / "data" / "etf"
+ETF_DIR = ROOT / "data" / "reference"
 
 
 class MissingInput(RuntimeError):
@@ -154,7 +154,7 @@ def load_revenue_live(bundle_dir: Path = BUNDLE_DIR, universe_path: Path = UNIVE
 
 def load_0050_live(etf_dir: Path = ETF_DIR) -> pd.DataFrame:
     """照抄 bt/data.py load_0050() 的算法（不快取）：date, open, close（0050 含息還原）。"""
-    ep, vp = Path(etf_dir) / "prices.parquet", Path(etf_dir) / "events.parquet"
+    ep, vp = Path(etf_dir) / "etf_prices.parquet", Path(etf_dir) / "etf_events.parquet"
     for f in (ep, vp):
         if not f.exists():
             raise MissingInput(f"找不到輸入檔：{f.name}（{f}）")

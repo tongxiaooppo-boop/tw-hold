@@ -35,6 +35,7 @@ tw-hold 用 PAT 拉 bundle、每日重算三清單、做 domain 與 UI。
   | `data/reference/global_macro*` | 國際指數、美股、匯率等收盤 | Yahoo Finance（yfinance），每日一次 |
   | `data/reference/tx_futures*`、`foreign_futures*` | 台指期收盤、外資台指期未平倉 | 臺灣期貨交易所 OpenAPI（`openapi.taifex.com.tw`，提供機關：金融監督管理委員會證券期貨局，政府資料開放授權條款－第 1 版）；外資未平倉部分另取自期交所網站下載頁 |
   | `data/reference/inst_flow*` | 三大法人買賣超金額 | 臺灣證券交易所（BFI82U） |
+  | `data/reference/etf_*` | ETF 分頁白名單的原始日線與除權息 | 臺灣證券交易所；較早的歷史取自第三方整理資料 |
   | `data/reference/index_0050*`、`index_006201*` | 0050、006201 收盤序列 | 0050 取自 tw-swing bundle；006201 取自 FinMind |
 
 - 本專案僅供個人研究與學習，**不構成投資建議**；資料可能有誤、延遲或缺漏，使用者自行負責。

@@ -14,7 +14,7 @@
 - `engine.py`     照抄回測 `bt/engine.py`；唯一新增 `keep_open`（見該檔 docstring）。
 - `features.py`   照抄 `bt/features.py` 用得到的函式；Panel 多一個 `volume` 寬表。
 - `strategies.py` 照抄 X2／X3 訊號（`backtest/three-condition/backtest.py`）＋ `bt/ext_strats.py`＋ L1（`bt/strategies.py`）。
-- `live.py`       線上資料 → Panel／營收／0050（bundle＋selfhost-data release＋data/etf）。
+- `live.py`       線上資料 → Panel／營收／0050（bundle＋selfhost-data release＋data/reference 的 ETF 檔）。
 - 產生器：repo 根目錄 `build_swing_v2.py` → `data/derived/swing_v2.json`。
 
 回測原始碼位置（本機、不在 repo）：`D:/g/claude/strat_discuss_2026-11-28/swing/bt/`、`D:/g/claude/backtest/three-condition/backtest.py`。

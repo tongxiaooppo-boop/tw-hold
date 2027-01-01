@@ -453,3 +453,35 @@ def test_annual_by_year_sorted():
         [("00878", "00878"), "13,000", "+3,000", "+30.0%"],
         [("0056", "0056"), "9,500", "-500", "-5.0%"]]
     assert [r[0][0] for r in v.annual_by_year(_ANN, "2026", {}, 10_000)] == ["0050"]
+
+
+def test_daily_沒有既有檔就拒跑(tmp_path, monkeypatch):
+    """既有檔在私有 Release；沒還原就從空表開始＝寫出只有 10 天的檔、推回去蓋掉 2004 年起的歷史。"""
+    import scripts.etf_track as et
+    monkeypatch.setattr(et, "PRICES", tmp_path / "p.parquet")
+    monkeypatch.setattr(et, "EVENTS", tmp_path / "e.parquet")
+    monkeypatch.setattr(et, "fetch_prices", lambda *a: pytest.fail("不該連網"))
+    assert et.main(["daily"]) == 1
+
+
+def test_build_etf_只有時間不同不改寫(tmp_path, monkeypatch):
+    out = tmp_path / "etf.json"
+    res = {"asof": "2026-12-31", "generated_at": "A", "rows": [1], "missing": []}
+    monkeypatch.setattr(b, "OUT", out)
+    monkeypatch.setattr(b, "load_inputs", lambda: (None, None))
+    monkeypatch.setattr(b, "build", lambda px, ev: dict(res))
+    assert b.main([]) == 0
+    res["generated_at"] = "B"
+    b.main([])
+    assert '"A"' in out.read_text(encoding="utf-8")
+    res["rows"] = [1, 2]
+    b.main([])
+    assert '"B"' in out.read_text(encoding="utf-8")
+
+
+def test_ETF原始檔不在公開repo():
+    import subprocess
+    from reference import refdata
+    r = subprocess.run(["git", "ls-files", "data/etf", "data/reference"], capture_output=True, text=True, cwd=refdata.REPO)
+    assert r.stdout.strip() == ""
+    assert {"etf_prices.parquet", "etf_events.parquet"} <= set(refdata.REF_EXPECTED)

@@ -73,7 +73,8 @@ def pcf_asset(code: str) -> str:
 
 PCF_INDEX_ASSET = "pcf___index.json"
 REF_EXPECTED = ("global_macro.parquet", "global_macro_meta.json", "tx_futures.parquet", "tx_futures_meta.json",
-                "foreign_futures.parquet", "inst_flow.parquet", "index_0050.parquet", "index_006201.parquet")
+                "foreign_futures.parquet", "inst_flow.parquet", "index_0050.parquet", "index_006201.parquet",
+                "etf_prices.parquet", "etf_events.parquet")
 SHRINK_MIN = 0.5      # 累積型參考檔推回去的大小不得低於 pull 時的這個比例（Opus 審查 2026-10-06）
 
 

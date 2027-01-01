@@ -1,4 +1,4 @@
-"""ETF 分頁衍生資料：data/etf/{prices,events}.parquet → data/derived/etf.json。
+"""ETF 分頁衍生資料：data/reference/etf_{prices,events}.parquet → data/derived/etf.json。
 
 框架 2026-11-27（Opus 定，實作者不得改函式簽名、欄名、JSON schema；有問題停下回報）。
 決策文件：d:/g/claude/etf_display_2026-11-27/DECISION.md
@@ -56,14 +56,14 @@ from reference.etf_universe import (BENCH, DCA_AMOUNT, DCA_MIN_BUYS, ETF_UNIVERS
                                     MA_WINDOWS, YEARLY_YIELD_YEARS, DIV_CASH_YEARS, DCA_FROM_FIRST)
 
 ROOT = Path(__file__).resolve().parent
-ETF_DIR = ROOT / "data" / "etf"
+ETF_DIR = ROOT / "data" / "reference"
 OUT = ROOT / "data" / "derived" / "etf.json"
 
 
 def load_inputs(etf_dir: Path = ETF_DIR) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """讀 prices.parquet、events.parquet；date 轉 datetime64、依 (ticker, date) 排序。"""
-    px = pd.read_parquet(etf_dir / "prices.parquet")
-    ev = pd.read_parquet(etf_dir / "events.parquet")
+    """讀 etf_prices.parquet、etf_events.parquet；date 轉 datetime64、依 (ticker, date) 排序。"""
+    px = pd.read_parquet(etf_dir / "etf_prices.parquet")
+    ev = pd.read_parquet(etf_dir / "etf_events.parquet")
     px["date"] = pd.to_datetime(px["date"])
     ev["date"] = pd.to_datetime(ev["date"])
     return (px.sort_values(["ticker", "date"]).reset_index(drop=True),
@@ -407,6 +407,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"build_etf 失敗：\n{e}", file=sys.stderr)
         return 1
     OUT.parent.mkdir(parents=True, exist_ok=True)
+    if OUT.exists():        # 只有 generated_at 不同就不改寫：rebuild.yml 用這個檔有沒有變決定要不要 commit
+        try:
+            old = json.loads(OUT.read_text(encoding="utf-8"))
+        except ValueError:
+            old = {}
+        new = json.loads(json.dumps(out, ensure_ascii=False))
+        if {**old, "generated_at": None} == {**new, "generated_at": None}:
+            print(f"etf.json 內容沒變（asof {out['asof']}），不改寫")
+            return 0
     OUT.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"etf.json asof {out['asof']} rows {len(out['rows'])} missing {out['missing']}")
     return 0

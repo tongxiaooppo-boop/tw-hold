@@ -127,9 +127,9 @@ def write_inputs(root, long_df, shares_days=None, drop_raw_last=0, etf_drop_last
     if etf_drop_last:
         idx = idx.iloc[:-etf_drop_last]
     e = idx.assign(ticker="0050", high=idx.close, low=idx.close, volume=1, source="t")
-    e.to_parquet(etf / "prices.parquet")
+    e.to_parquet(etf / "etf_prices.parquet")
     pd.DataFrame(columns=["ticker", "date", "type", "cash", "prev_close", "ref_price", "factor", "source"]
-                 ).to_parquet(etf / "events.parquet")
+                 ).to_parquet(etf / "etf_events.parquet")
     return dict(bundle_dir=bundle, selfhost_dir=sh, universe_path=bundle / "fundamentals" / "universe.parquet",
                 etf_dir=etf)
 

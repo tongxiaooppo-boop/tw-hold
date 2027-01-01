@@ -1,4 +1,5 @@
-"""ETF 白名單的原始日線與事件收集 → data/etf/{prices,events}.parquet。
+"""ETF 白名單的原始日線與事件收集 → data/reference/etf_{prices,events}.parquet
+（2027-01-01 起不進公開 repo，存私有 Release `refdata-latest`，見 reference/refdata.py；跑 daily 前要先 refdata_sync pull）。
 
 框架 2026-11-27（Opus 定，實作者不得改函式簽名、欄名、子指令；有問題停下回報）。
 獨立一軌：不寫 data/selfhost、不進 data_pack（給 tw-swing 的資料包維持只收 4 碼個股）。
@@ -28,9 +29,9 @@ from reference.etf_universe import ETF_SPLITS, ETF_UNIVERSE  # noqa: E402
 from reference.tpe_time import taipei_date  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-ETF_DIR = ROOT / "data" / "etf"
-PRICES = ETF_DIR / "prices.parquet"
-EVENTS = ETF_DIR / "events.parquet"
+ETF_DIR = ROOT / "data" / "reference"
+PRICES = ETF_DIR / "etf_prices.parquet"
+EVENTS = ETF_DIR / "etf_events.parquet"
 PRICE_COLS = ["ticker", "date", "open", "high", "low", "close", "volume", "source"]   # source: 'tsd'|'twse'
 EVENT_COLS = ["ticker", "date", "type", "cash", "prev_close", "ref_price", "factor", "source"]
 # type: 'div'|'split'；source: 'tsd_exright'|'twse_ex'|'manual'
@@ -237,6 +238,9 @@ def main(argv: list[str] | None = None) -> int:
         _write(prices, ev)
         print(f"backfill prices {len(prices)} events {len(ev)}")
         return 0
+    if not (PRICES.exists() and EVENTS.exists()):       # 從空表開始會寫出只有 10 天的檔、再推回去蓋掉 2004 年起的歷史
+        print("::error::沒有既有的 ETF 日線／事件檔（先跑 refdata_sync.py pull）——不從空表開始", file=sys.stderr)
+        return 1
     prices = upsert(_read(PRICES, PRICE_COLS), fetch_prices(_weekdays(a.days)), pk)
     ev = upsert(_read(EVENTS, EVENT_COLS), fetch_events(today - timedelta(days=30), today), ek)
     ev = upsert(ev, split_events(), ek)

@@ -43,3 +43,6 @@ data/derived/revenue_watch.limit.json
 .wrangler/
 research/swing_v2_parity/sh/
 .completeness_red
+
+# 2027-01-01 搬到 data/reference/etf_*.parquet（私有 Release）；擋住舊路徑再被 add 進公開 repo
+data/etf/

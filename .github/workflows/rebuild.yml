@@ -151,11 +151,13 @@ jobs:
 
       - name: ETF 日線＋除權息（白名單）
         id: etf_track
+        if: steps.refpull.outcome == 'success'      # 既有檔在私有 Release；沒還原就不收（不可從空表開始）
         continue-on-error: true
         run: python scripts/etf_track.py daily --days 10
 
       - name: ETF 分頁衍生
         id: etf_build
+        if: steps.refpull.outcome == 'success'
         continue-on-error: true
         run: python build_etf.py
 
@@ -287,7 +289,7 @@ jobs:
         env:
           DATA_REPO_PAT: ${{ secrets.DATA_REPO_PAT }}
           DATA_REPO: ${{ vars.DATA_REPO }}
-        run: python scripts/refdata_sync.py push data/reference/index_0050.parquet data/reference/index_006201.parquet data/pcf
+        run: python scripts/refdata_sync.py push data/reference/index_0050.parquet data/reference/index_006201.parquet data/reference/etf_prices.parquet data/reference/etf_events.parquet data/pcf
 
       # K30：官方休市日曆累積檔（新鮮度徽章／heartbeat 用）；官方只回當年度，所以累積存檔、只增不減。抓不到不擋 commit。
       - name: 官方休市日曆
@@ -299,7 +301,7 @@ jobs:
         run: |
           git config user.name  "tw-hold-bot"
           git config user.email "noreply@github.com"
-          git add data/derived/ data/history/ data/etf/ reference/corporate_actions_resolved.json || true
+          git add data/derived/ data/history/ reference/corporate_actions_resolved.json || true
           # 三張清單 JSON 沒實質變動、resolved.json 沒新增分割、且 PCF 快照/006201 代理無新增 →
           # 整批跳過（不為「只有 _meta.json 的 rebuilt_at / flags 的 fetched_at 變了」留 commit）。
           # revenue_watch.json 不列入判斷：built_at／現價每天必變，列進來等於每天必 commit 1.2MB；
@@ -311,9 +313,9 @@ jobs:
                data/derived/short_scan.json \
                data/derived/stock_class.json \
                data/history/ \
-               data/etf/ \
+               data/derived/etf.json \
                reference/corporate_actions_resolved.json; then
-            # data/etf/：ETF 原始日線／除息有新列就要 commit（etf.json 有 generated_at 每次必變，不列入判斷；2026-11-27）
+            # etf.json：build_etf.py 只在內容真的變了才改寫（只有 generated_at 不同＝不動），所以可以列入判斷（2027-01-01）
             # data/history/ 也要算：swing 線的 asof 取自 tw-swing 的外部分享檔，隔天就換成下一天，這輪不 commit 就永遠補不回來。
             echo "三清單 + resolved.json + history 皆無實質變更——跳過 commit"; exit 0
           fi
